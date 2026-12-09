@@ -1,0 +1,17 @@
+{
+  "name": "Uniair POD — Sopir",
+  "short_name": "Uniair POD",
+  "description": "Unggah foto POD untuk Uniair",
+  "lang": "id",
+  "start_url": "/p/",
+  "scope": "/p/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6fb",
+  "theme_color": "#1b2a55",
+  "icons": [
+    { "src": "/sopir-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/sopir-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/sopir-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

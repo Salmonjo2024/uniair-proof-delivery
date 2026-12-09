@@ -23,3 +23,7 @@ max_client_conn = 200
 
 [storage.vector]
 enabled = false
+
+[functions.sopir]
+# Halaman sopir publik: tanpa JWT. Akses diperiksa lewat token tautan, OTP, dan sesi sopir.
+verify_jwt = false
