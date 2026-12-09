@@ -256,7 +256,7 @@ function UserTable({ myId }: { myId: string }) {
               {users.map(({ p, mine }) => {
                 const e = editors(p, mine);
                 return (
-                  <TableRow key={p.id} className="hover:bg-white/60">
+                  <TableRow key={p.id} className="hover:bg-muted/50">
                     <TableCell className="whitespace-nowrap font-medium">{p.nama || "—"}</TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                       {p.email}

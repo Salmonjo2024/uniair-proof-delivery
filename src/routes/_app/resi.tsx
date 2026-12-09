@@ -140,7 +140,7 @@ function ResiPage() {
               type="button"
               aria-pressed={filter === f.key}
               onClick={() => setFilter(f.key)}
-              className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-white/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-navy aria-pressed:text-navy-foreground aria-pressed:shadow-sm"
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-navy aria-pressed:text-navy-foreground aria-pressed:shadow-sm"
             >
               {f.label}
               <span className="rounded-full bg-black/5 px-1.5 text-xs tabular-nums [[aria-pressed=true]_&]:bg-white/20">
@@ -196,7 +196,7 @@ function ResiPage() {
               </TableHeader>
               <TableBody>
                 {rows.map((s) => (
-                  <TableRow key={s.id} data-resi={s.no_resi} className="hover:bg-white/60">
+                  <TableRow key={s.id} data-resi={s.no_resi} className="hover:bg-muted/50">
                     <TableCell className="whitespace-nowrap">
                       <ResiCode s={s} />
                       <div className="mt-0.5 font-mono text-xs text-muted-foreground">

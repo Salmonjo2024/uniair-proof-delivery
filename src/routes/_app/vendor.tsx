@@ -78,7 +78,7 @@ function VendorPage() {
       )}
       <div className="glass overflow-hidden rounded-xl">
         <Table>
-          <TableHeader className="bg-white/50">
+          <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Nama</TableHead>
               <TableHead>Status</TableHead>
@@ -86,7 +86,7 @@ function VendorPage() {
           </TableHeader>
           <TableBody>
             {vendors.data?.map((v) => (
-              <TableRow key={v.id} className="hover:bg-white/60">
+              <TableRow key={v.id} className="hover:bg-muted/50">
                 <TableCell className="font-medium">{v.nama}</TableCell>
                 <TableCell>
                   <StatusBadge tone={v.aktif ? "success" : "neutral"}>
