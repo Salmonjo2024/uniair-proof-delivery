@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { LogOut } from "lucide-react";
 import { BrandMark } from "@/components/app/brand-mark";
+import { FotoKredit, HeroBand } from "@/components/app/hero-band";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -46,7 +47,8 @@ function AppLayout() {
   const roleText = me.roles.map((r) => ROLE_LABEL[r]).join(", ") || "Tanpa peran";
 
   return (
-    <div className="bg-app flex min-h-screen flex-col">
+    <div className="bg-app relative flex min-h-screen flex-col">
+      <HeroBand className="h-64 md:h-52" />
       <header className="glass-nav sticky top-0 z-40 text-navy-foreground">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
           <BrandMark />
@@ -89,7 +91,7 @@ function AppLayout() {
           </nav>
         )}
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:py-8">
+      <main className="relative mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:py-8">
         {me.roles.length === 0 ? (
           <div className="glass rounded-2xl p-6">
             <h1 className="text-lg font-semibold">Akun belum punya peran</h1>
@@ -101,6 +103,9 @@ function AppLayout() {
           <Outlet />
         )}
       </main>
+      <footer className="mx-auto w-full max-w-7xl px-4 pb-6">
+        <FotoKredit />
+      </footer>
       <Toaster richColors position="top-right" />
     </div>
   );

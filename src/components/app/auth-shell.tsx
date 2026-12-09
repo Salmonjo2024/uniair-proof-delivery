@@ -1,18 +1,23 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { BrandMark } from "@/components/app/brand-mark";
+import { FotoKredit, HeroBand } from "@/components/app/hero-band";
 import { Input } from "@/components/ui/input";
 
-/** Kerangka halaman masuk dan atur sandi: latar gradien navy dengan kartu kaca di tengah. */
+/** Kerangka halaman masuk dan atur sandi: foto truk bernada navy di belakang kartu putih. */
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <div className="bg-app-vivid flex min-h-screen flex-col text-navy-foreground">
-      <header className="mx-auto w-full max-w-7xl px-6 py-5">
+    <div className="bg-app-vivid relative flex min-h-screen flex-col text-navy-foreground">
+      <HeroBand className="h-full" />
+      <header className="relative mx-auto w-full max-w-7xl px-6 py-5">
         <BrandMark />
       </header>
-      <main className="flex flex-1 items-center justify-center px-4 pb-16">{children}</main>
-      <footer className="pb-6 text-center text-xs text-navy-foreground/70">
-        Uniair · Proof of Delivery
+      <main className="relative flex flex-1 items-center justify-center px-4 pb-16">
+        {children}
+      </main>
+      <footer className="relative space-y-1 pb-6 text-center text-xs text-navy-foreground/70">
+        <p>Uniair · Proof of Delivery</p>
+        <FotoKredit className="text-navy-foreground/60" />
       </footer>
     </div>
   );
