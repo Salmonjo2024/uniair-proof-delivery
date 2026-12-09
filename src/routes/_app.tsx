@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { LogOut } from "lucide-react";
 import { BrandMark } from "@/components/app/brand-mark";
-import { FotoKredit, HeroBand } from "@/components/app/hero-band";
+import { HeroBand } from "@/components/app/hero-band";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -48,7 +48,10 @@ function AppLayout() {
 
   return (
     <div className="bg-app relative flex min-h-screen flex-col">
-      <HeroBand className="h-64 md:h-52" />
+      <HeroBand
+        className="h-64 md:h-52"
+        sceneClassName="hidden xl:block top-14 right-[calc(50%-330px)] h-[106px] w-[400px]"
+      />
       <header className="glass-nav sticky top-0 z-40 text-navy-foreground">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
           <BrandMark />
@@ -103,9 +106,6 @@ function AppLayout() {
           <Outlet />
         )}
       </main>
-      <footer className="mx-auto w-full max-w-7xl px-4 pb-6">
-        <FotoKredit />
-      </footer>
       <Toaster richColors position="top-right" />
     </div>
   );

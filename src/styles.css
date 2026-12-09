@@ -233,3 +233,50 @@
   background-color: var(--card);
   border-color: var(--border);
 }
+
+/*
+ * Animasi ilustrasi HeroBand: truk melaju di tempat (marka jalan bergeser, roda berputar,
+ * badan sedikit bergoyang) dan rute mengalir ke dokumen POD. Transform dan dash saja.
+ */
+@keyframes hb-road {
+  to {
+    stroke-dashoffset: 44;
+  }
+}
+@keyframes hb-route {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+@keyframes hb-wheel {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes hb-bob {
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+.hb-road {
+  animation: hb-road 0.9s linear infinite;
+}
+.hb-route {
+  animation: hb-route 1.6s linear infinite;
+}
+.hb-wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hb-wheel 0.9s linear infinite;
+}
+.hb-truck {
+  animation: hb-bob 0.45s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hb-road,
+  .hb-route,
+  .hb-wheel,
+  .hb-truck {
+    animation: none;
+  }
+}
