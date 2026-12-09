@@ -45,12 +45,7 @@ export function MarkArrivedButton({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          className={cn("bg-white/70", className)}
-        >
+        <Button size="sm" variant="outline" disabled={busy} className={cn("bg-card", className)}>
           {busy ? <Loader2 className="animate-spin" /> : <MapPinCheck />}
           Tandai tiba
         </Button>
