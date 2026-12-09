@@ -30,6 +30,8 @@
  */
 
 @theme inline {
+  --font-sans: "Fira Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -64,6 +66,9 @@
   --color-chart-5: var(--chart-5);
   --color-navy: var(--navy);
   --color-navy-foreground: var(--navy-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -86,6 +91,10 @@
   --primary-foreground: oklch(0.99 0 0);
   --navy: oklch(0.27 0.08 262);
   --navy-foreground: oklch(0.98 0 0);
+  /* Warna status: selalu dipakai bersama teks, tidak pernah sendirian. Kontras teks >= 4.5:1. */
+  --success: oklch(0.5 0.13 155);
+  --warning: oklch(0.52 0.15 55);
+  --info: oklch(0.5 0.19 258);
   --secondary: oklch(0.968 0.007 247.896);
   --secondary-foreground: oklch(0.208 0.042 265.755);
   --muted: oklch(0.968 0.007 247.896);
@@ -96,7 +105,7 @@
   --destructive-foreground: oklch(0.984 0.003 247.858);
   --border: oklch(0.929 0.013 255.508);
   --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
+  --ring: oklch(0.55 0.2 258);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -116,6 +125,9 @@
   color-scheme: dark;
   --navy: oklch(0.22 0.07 262);
   --navy-foreground: oklch(0.98 0 0);
+  --success: oklch(0.78 0.14 155);
+  --warning: oklch(0.82 0.14 75);
+  --info: oklch(0.76 0.12 258);
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.208 0.042 265.755);
@@ -158,5 +170,95 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/*
+ * Glassmorphism (sentuhan, bukan seluruh UI).
+ * Permukaan data memakai kaca putih ~72% agar teks padat tetap kontras >= 4.5:1.
+ * Pengguna dengan prefers-reduced-transparency mendapat permukaan solid.
+ */
+@utility bg-app {
+  background-color: oklch(0.975 0.008 255);
+  background-image:
+    radial-gradient(60rem 40rem at 0% -10%, oklch(0.86 0.08 258 / 0.55), transparent 60%),
+    radial-gradient(50rem 36rem at 100% 0%, oklch(0.9 0.06 220 / 0.5), transparent 60%),
+    radial-gradient(48rem 40rem at 50% 110%, oklch(0.9 0.05 280 / 0.45), transparent 60%);
+  background-attachment: fixed;
+}
+
+@utility bg-app-vivid {
+  background-color: var(--navy);
+  background-image:
+    radial-gradient(40rem 32rem at 10% 10%, oklch(0.55 0.2 258 / 0.85), transparent 60%),
+    radial-gradient(36rem 30rem at 90% 20%, oklch(0.62 0.14 220 / 0.7), transparent 60%),
+    radial-gradient(44rem 36rem at 60% 100%, oklch(0.45 0.17 285 / 0.75), transparent 60%);
+  background-attachment: fixed;
+}
+
+@utility glass {
+  background-color: oklch(1 0 0 / 0.72);
+  border: 1px solid oklch(1 0 0 / 0.65);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.8),
+    0 10px 30px -14px oklch(0.27 0.08 262 / 0.28);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+}
+
+@utility glass-strong {
+  background-color: oklch(0.99 0.004 255 / 0.93);
+  border: 1px solid oklch(1 0 0 / 0.7);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.9),
+    0 24px 60px -20px oklch(0.2 0.08 262 / 0.45);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+}
+
+@utility glass-nav {
+  background-color: oklch(0.27 0.08 262 / 0.82);
+  border-bottom: 1px solid oklch(1 0 0 / 0.1);
+  box-shadow: inset 0 -1px 0 oklch(1 0 0 / 0.04);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+
+.dark .glass,
+.dark .glass-strong {
+  background-color: oklch(0.21 0.04 265 / 0.72);
+  border-color: oklch(1 0 0 / 0.1);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-strong {
+    background-color: var(--background);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass-nav {
+    background-color: var(--navy);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }

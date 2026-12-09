@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import type { StatusTone } from "@/components/app/status-badge";
 
 export type PhotoStatus = Database["public"]["Enums"]["photo_status"];
 export type OriginalStatus = Database["public"]["Enums"]["original_status"];
@@ -15,6 +16,18 @@ export const PHOTO_STATUS_LABEL: Record<PhotoStatus, string> = {
 export const ORIGINAL_STATUS_LABEL: Record<OriginalStatus, string> = {
   BELUM_DITERIMA: "Belum di kantor",
   DITERIMA_KANTOR: "Diterima kantor",
+};
+
+export const PHOTO_STATUS_TONE: Record<PhotoStatus, StatusTone> = {
+  BELUM_DIUNGGAH: "neutral",
+  MENUNGGU_VERIFIKASI: "warning",
+  DITERIMA: "success",
+  DITOLAK: "danger",
+};
+
+export const ORIGINAL_STATUS_TONE: Record<OriginalStatus, StatusTone> = {
+  BELUM_DITERIMA: "neutral",
+  DITERIMA_KANTOR: "success",
 };
 
 const SHIPMENT_COLUMNS =

@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Download, FileUp, Loader2 } from "lucide-react";
+import { Download, FileSpreadsheet, FileUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { StatusBadge, type StatusTone } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,6 +27,12 @@ import { importShipments, type ImportResult, type ImportRowResult } from "@/lib/
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_ROWS = 2000;
+
+const AKSI_TONE: Record<ImportRowResult["aksi"], StatusTone> = {
+  baru: "info",
+  perbarui: "warning",
+  gagal: "danger",
+};
 
 const AKSI_LABEL: Record<ImportRowResult["aksi"], string> = {
   baru: "Baru",
@@ -166,19 +173,35 @@ export function ImportDialog() {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".csv,text/csv"
-            aria-label="File CSV"
-            className="text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-sm"
-            onChange={(e) => onFile(e.target.files?.[0])}
-            disabled={busy}
-          />
-          <Button type="button" variant="link" className="px-0" onClick={downloadTemplate}>
+        <div className="space-y-2">
+          <label
+            className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/30 bg-primary/5 px-4 py-6 text-center transition-colors hover:border-primary/60 hover:bg-primary/10 has-[:focus-visible]:border-primary has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/30 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (!busy) onFile(e.dataTransfer.files[0]);
+            }}
+          >
+            <FileSpreadsheet aria-hidden className="size-7 text-primary" />
+            <span className="text-sm font-medium text-navy">
+              {fileName || "Pilih atau seret file CSV ke sini"}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Maks. 2 MB atau 2.000 baris. Pemisah koma atau titik koma.
+            </span>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,text/csv"
+              aria-label="File CSV"
+              className="sr-only"
+              onChange={(e) => onFile(e.target.files?.[0])}
+              disabled={busy}
+            />
+          </label>
+          <Button type="button" variant="link" className="h-auto px-0" onClick={downloadTemplate}>
             <Download />
-            Unduh templat
+            Unduh templat CSV
           </Button>
         </div>
 
@@ -199,9 +222,9 @@ export function ImportDialog() {
               <span className="font-medium">{result ? "Hasil impor" : "Pratinjau"}</span> {fileName}
               : {report.baru} baru, {report.perbarui} diperbarui, {report.gagal} gagal.
             </p>
-            <div className="max-h-80 overflow-y-auto rounded-md border">
+            <div className="max-h-80 overflow-y-auto rounded-lg border bg-white/60">
               <Table>
-                <TableHeader>
+                <TableHeader className="sticky top-0 bg-white/90 backdrop-blur">
                   <TableRow>
                     <TableHead className="w-16">Baris</TableHead>
                     <TableHead>No resi</TableHead>
@@ -212,12 +235,10 @@ export function ImportDialog() {
                 <TableBody>
                   {report.baris.map((b) => (
                     <TableRow key={`${b.baris}-${b.no_resi}`}>
-                      <TableCell>{b.baris}</TableCell>
+                      <TableCell className="tabular-nums">{b.baris}</TableCell>
                       <TableCell className="font-mono text-xs">{b.no_resi || "—"}</TableCell>
-                      <TableCell
-                        className={b.aksi === "gagal" ? "font-medium text-destructive" : undefined}
-                      >
-                        {AKSI_LABEL[b.aksi]}
+                      <TableCell>
+                        <StatusBadge tone={AKSI_TONE[b.aksi]}>{AKSI_LABEL[b.aksi]}</StatusBadge>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {b.alasan ?? ""}
