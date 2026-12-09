@@ -40,11 +40,16 @@ type Step = { label: string; state: StepState; detail: ReactNode };
 function langkah(s: ShipmentRow, d: ShipmentDetail | null | undefined): Step[] {
   const pod = d?.pod ?? null;
   const review = d?.review ?? null;
-  const foto: Step = pod
+  // Status dari shipments jadi sumber kebenaran; baris pods hanya menambah waktu dan versi.
+  // Koordinator vendor tidak bisa membaca pods (RLS), tetapi tetap melihat status yang benar.
+  const fotoMasuk = s.photo_status !== "BELUM_DIUNGGAH";
+  const foto: Step = fotoMasuk
     ? {
         label: "Foto POD",
         state: "selesai",
-        detail: `${formatWib(pod.uploaded_at)} · kiriman ke-${pod.versi}`,
+        detail: pod
+          ? `${formatWib(pod.uploaded_at)} · kiriman ke-${pod.versi}`
+          : "Sudah diunggah sopir",
       }
     : {
         label: "Foto POD",
