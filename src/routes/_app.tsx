@@ -19,8 +19,17 @@ export const Route = createFileRoute("/_app")({
   component: AppLayout,
 });
 
-const NAV: { to: "/resi" | "/vendor" | "/pengguna"; label: string; roles?: AppRole[] }[] = [
+const NAV: {
+  to: "/resi" | "/trucking" | "/vendor" | "/pengguna";
+  label: string;
+  roles?: AppRole[];
+}[] = [
   { to: "/resi", label: "Data Resi" },
+  {
+    to: "/trucking",
+    label: "Trucking & POD",
+    roles: ["admin", "supervisor_cs", "cs", "admin_trucking", "vendor_koordinator"],
+  },
   { to: "/vendor", label: "Vendor", roles: ["admin"] },
   { to: "/pengguna", label: "Pengguna", roles: ["admin"] },
 ];
