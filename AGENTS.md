@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules (team-owned, outside the Lovable block)
+
+- The database schema is managed by the development team through `supabase/migrations/` and the Supabase CLI, not through the Lovable agent. Do not ask Lovable to change tables, RLS, functions or storage policies, so the migration history stays the single source of truth.
+- Privileged logic lives in Supabase: the driver page calls Supabase Edge Functions, and staff status changes go through `SECURITY DEFINER` Postgres functions that check `user_roles`. Clients never write status tables directly.
+- Edge Function secrets (link HMAC secret, messaging credentials) are set with `supabase secrets set`, never committed.
+- Specification: `docs/laporan/` holds the stage reports; follow the master prompt's stage order and do not start a stage before the previous stage's "Selesai bila" test passes.

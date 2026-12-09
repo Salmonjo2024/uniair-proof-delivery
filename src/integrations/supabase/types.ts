@@ -14,16 +14,833 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      audit_logs: {
+        Row: {
+          actor_id: string | null
+          actor_link_id: string | null
+          aksi: string
+          created_at: string
+          data: NonNullable<Json>
+          entitas: string
+          entitas_id: string | null
+          id: number
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          actor_link_id?: string | null
+          aksi: string
+          created_at?: string
+          data?: NonNullable<Json>
+          entitas: string
+          entitas_id?: string | null
+          id?: never
+        }
+        Update: {
+          actor_id?: string | null
+          actor_link_id?: string | null
+          aksi?: string
+          created_at?: string
+          data?: NonNullable<Json>
+          entitas?: string
+          entitas_id?: string | null
+          id?: never
+        }
+        Relationships: []
+      }
+      driver_sessions: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          link_id: string
+          revoked_at: string | null
+          shipment_id: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          link_id: string
+          revoked_at?: string | null
+          shipment_id: string
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          link_id?: string
+          revoked_at?: string | null
+          shipment_id?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_sessions_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "pod_upload_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_sessions_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      drivers: {
+        Row: {
+          aktif: boolean
+          created_at: string
+          hp: string
+          id: string
+          nama: string
+          updated_at: string
+          vendor_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aktif?: boolean
+          created_at?: string
+          hp: string
+          id?: string
+          nama: string
+          updated_at?: string
+          vendor_id?: string | null
+        }
+        Update: {
+          aktif?: boolean
+          created_at?: string
+          hp?: string
+          id?: string
+          nama?: string
+          updated_at?: string
+          vendor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "drivers_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      holidays: {
+        Row: {
+          keterangan: string
+          tanggal: string
+        }
+        ComputedFields: never
+        Insert: {
+          keterangan?: string
+          tanggal: string
+        }
+        Update: {
+          keterangan?: string
+          tanggal?: string
+        }
+        Relationships: []
+      }
+      messages_outbox: {
+        Row: {
+          created_at: string
+          error: string | null
+          id: string
+          idempotency_key: string
+          isi: string
+          penerima: string
+          saluran: Database["public"]["Enums"]["message_channel"]
+          sent_at: string | null
+          shipment_id: string | null
+          status: Database["public"]["Enums"]["message_status"]
+          templat: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          error?: string | null
+          id?: string
+          idempotency_key: string
+          isi: string
+          penerima: string
+          saluran: Database["public"]["Enums"]["message_channel"]
+          sent_at?: string | null
+          shipment_id?: string | null
+          status?: Database["public"]["Enums"]["message_status"]
+          templat: string
+        }
+        Update: {
+          created_at?: string
+          error?: string | null
+          id?: string
+          idempotency_key?: string
+          isi?: string
+          penerima?: string
+          saluran?: Database["public"]["Enums"]["message_channel"]
+          sent_at?: string | null
+          shipment_id?: string | null
+          status?: Database["public"]["Enums"]["message_status"]
+          templat?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_outbox_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      otp_challenges: {
+        Row: {
+          attempts: number
+          code_hash: string
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          link_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          id?: string
+          link_id: string
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          link_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "otp_challenges_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "pod_upload_links"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pod_files: {
+        Row: {
+          created_at: string
+          halaman: number
+          id: string
+          mime: string
+          pod_id: string
+          storage_path: string
+          sumber: Database["public"]["Enums"]["upload_source"]
+          ukuran: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          halaman: number
+          id?: string
+          mime: string
+          pod_id: string
+          storage_path: string
+          sumber: Database["public"]["Enums"]["upload_source"]
+          ukuran: number
+        }
+        Update: {
+          created_at?: string
+          halaman?: number
+          id?: string
+          mime?: string
+          pod_id?: string
+          storage_path?: string
+          sumber?: Database["public"]["Enums"]["upload_source"]
+          ukuran?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pod_files_pod_id_fkey"
+            columns: ["pod_id"]
+            isOneToOne: false
+            referencedRelation: "pods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pod_originals: {
+        Row: {
+          cocok_dengan_foto: boolean
+          created_at: string
+          dicatat_oleh: string
+          diterima_at: string
+          id: string
+          penerima: string
+          shipment_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cocok_dengan_foto: boolean
+          created_at?: string
+          dicatat_oleh: string
+          diterima_at: string
+          id?: string
+          penerima: string
+          shipment_id: string
+        }
+        Update: {
+          cocok_dengan_foto?: boolean
+          created_at?: string
+          dicatat_oleh?: string
+          diterima_at?: string
+          id?: string
+          penerima?: string
+          shipment_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pod_originals_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: true
+            referencedRelation: "shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pod_reviews: {
+        Row: {
+          alasan_tolak: Database["public"]["Enums"]["reject_reason"] | null
+          catatan: string | null
+          checklist: NonNullable<Json>
+          created_at: string
+          exception_id: string | null
+          id: string
+          keputusan: string
+          pod_id: string
+          reviewer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          alasan_tolak?: Database["public"]["Enums"]["reject_reason"] | null
+          catatan?: string | null
+          checklist?: NonNullable<Json>
+          created_at?: string
+          exception_id?: string | null
+          id?: string
+          keputusan: string
+          pod_id: string
+          reviewer_id: string
+        }
+        Update: {
+          alasan_tolak?: Database["public"]["Enums"]["reject_reason"] | null
+          catatan?: string | null
+          checklist?: NonNullable<Json>
+          created_at?: string
+          exception_id?: string | null
+          id?: string
+          keputusan?: string
+          pod_id?: string
+          reviewer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pod_reviews_exception_fk"
+            columns: ["exception_id"]
+            isOneToOne: false
+            referencedRelation: "stamp_exceptions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pod_reviews_pod_id_fkey"
+            columns: ["pod_id"]
+            isOneToOne: false
+            referencedRelation: "pods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pod_upload_links: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          driver_id: string
+          expires_at: string | null
+          id: string
+          revoked_at: string | null
+          revoked_by: string | null
+          saluran: Database["public"]["Enums"]["message_channel"] | null
+          shipment_id: string
+          status: Database["public"]["Enums"]["link_status"]
+          versi: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          driver_id: string
+          expires_at?: string | null
+          id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          saluran?: Database["public"]["Enums"]["message_channel"] | null
+          shipment_id: string
+          status?: Database["public"]["Enums"]["link_status"]
+          versi?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          driver_id?: string
+          expires_at?: string | null
+          id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          saluran?: Database["public"]["Enums"]["message_channel"] | null
+          shipment_id?: string
+          status?: Database["public"]["Enums"]["link_status"]
+          versi?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pod_upload_links_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pod_upload_links_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pods: {
+        Row: {
+          alasan_tanpa_cap: string | null
+          cap_tidak_tersedia: boolean
+          catatan: string | null
+          client_submission_id: string
+          id: string
+          link_id: string | null
+          lokasi: Json | null
+          nama_penerima: string
+          shipment_id: string
+          status: Database["public"]["Enums"]["photo_status"]
+          sumber: Database["public"]["Enums"]["upload_source"]
+          uploaded_at: string
+          uploaded_by: string | null
+          versi: number
+        }
+        ComputedFields: never
+        Insert: {
+          alasan_tanpa_cap?: string | null
+          cap_tidak_tersedia?: boolean
+          catatan?: string | null
+          client_submission_id: string
+          id?: string
+          link_id?: string | null
+          lokasi?: Json | null
+          nama_penerima: string
+          shipment_id: string
+          status?: Database["public"]["Enums"]["photo_status"]
+          sumber: Database["public"]["Enums"]["upload_source"]
+          uploaded_at?: string
+          uploaded_by?: string | null
+          versi: number
+        }
+        Update: {
+          alasan_tanpa_cap?: string | null
+          cap_tidak_tersedia?: boolean
+          catatan?: string | null
+          client_submission_id?: string
+          id?: string
+          link_id?: string | null
+          lokasi?: Json | null
+          nama_penerima?: string
+          shipment_id?: string
+          status?: Database["public"]["Enums"]["photo_status"]
+          sumber?: Database["public"]["Enums"]["upload_source"]
+          uploaded_at?: string
+          uploaded_by?: string | null
+          versi?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pods_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "pod_upload_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pods_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          nama: string
+          vendor_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          id: string
+          nama?: string
+          vendor_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          nama?: string
+          vendor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profiles_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rate_limits: {
+        Row: {
+          jendela: string
+          jumlah: number
+          kunci: string
+        }
+        ComputedFields: never
+        Insert: {
+          jendela: string
+          jumlah?: number
+          kunci: string
+        }
+        Update: {
+          jendela?: string
+          jumlah?: number
+          kunci?: string
+        }
+        Relationships: []
+      }
+      settings: {
+        Row: {
+          key: string
+          updated_at: string
+          updated_by: string | null
+          value: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          updated_at?: string
+          updated_by?: string | null
+          value: NonNullable<Json>
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      shipments: {
+        Row: {
+          alamat: string
+          arrival_at: string | null
+          created_at: string
+          cs_id: string | null
+          customer: string
+          driver_id: string | null
+          id: string
+          is_sample: boolean
+          jumlah_koli: number
+          no_job: string | null
+          no_resi: string
+          no_ti: string | null
+          original_status: Database["public"]["Enums"]["original_status"]
+          photo_status: Database["public"]["Enums"]["photo_status"]
+          updated_at: string
+          vendor_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          alamat: string
+          arrival_at?: string | null
+          created_at?: string
+          cs_id?: string | null
+          customer: string
+          driver_id?: string | null
+          id?: string
+          is_sample?: boolean
+          jumlah_koli: number
+          no_job?: string | null
+          no_resi: string
+          no_ti?: string | null
+          original_status?: Database["public"]["Enums"]["original_status"]
+          photo_status?: Database["public"]["Enums"]["photo_status"]
+          updated_at?: string
+          vendor_id?: string | null
+        }
+        Update: {
+          alamat?: string
+          arrival_at?: string | null
+          created_at?: string
+          cs_id?: string | null
+          customer?: string
+          driver_id?: string | null
+          id?: string
+          is_sample?: boolean
+          jumlah_koli?: number
+          no_job?: string | null
+          no_resi?: string
+          no_ti?: string | null
+          original_status?: Database["public"]["Enums"]["original_status"]
+          photo_status?: Database["public"]["Enums"]["photo_status"]
+          updated_at?: string
+          vendor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shipments_cs_id_fkey"
+            columns: ["cs_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shipments_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shipments_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stamp_exceptions: {
+        Row: {
+          alasan: string
+          bukti_path: string | null
+          catatan_keputusan: string | null
+          created_at: string
+          diajukan_oleh: string
+          diputuskan_at: string | null
+          diputuskan_oleh: string | null
+          id: string
+          pod_id: string
+          status: Database["public"]["Enums"]["exception_status"]
+        }
+        ComputedFields: never
+        Insert: {
+          alasan: string
+          bukti_path?: string | null
+          catatan_keputusan?: string | null
+          created_at?: string
+          diajukan_oleh: string
+          diputuskan_at?: string | null
+          diputuskan_oleh?: string | null
+          id?: string
+          pod_id: string
+          status?: Database["public"]["Enums"]["exception_status"]
+        }
+        Update: {
+          alasan?: string
+          bukti_path?: string | null
+          catatan_keputusan?: string | null
+          created_at?: string
+          diajukan_oleh?: string
+          diputuskan_at?: string | null
+          diputuskan_oleh?: string | null
+          id?: string
+          pod_id?: string
+          status?: Database["public"]["Enums"]["exception_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stamp_exceptions_pod_id_fkey"
+            columns: ["pod_id"]
+            isOneToOne: false
+            referencedRelation: "pods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tasks: {
+        Row: {
+          assigned_role: Database["public"]["Enums"]["app_role"] | null
+          assigned_user: string | null
+          closed_at: string | null
+          created_at: string
+          dedupe_key: string
+          id: string
+          jenis: string
+          shipment_id: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_role?: Database["public"]["Enums"]["app_role"] | null
+          assigned_user?: string | null
+          closed_at?: string | null
+          created_at?: string
+          dedupe_key: string
+          id?: string
+          jenis: string
+          shipment_id?: string | null
+          status?: string
+        }
+        Update: {
+          assigned_role?: Database["public"]["Enums"]["app_role"] | null
+          assigned_user?: string | null
+          closed_at?: string | null
+          created_at?: string
+          dedupe_key?: string
+          id?: string
+          jenis?: string
+          shipment_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tasks_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      vendors: {
+        Row: {
+          aktif: boolean
+          created_at: string
+          id: string
+          nama: string
+        }
+        ComputedFields: never
+        Insert: {
+          aktif?: boolean
+          created_at?: string
+          id?: string
+          nama: string
+        }
+        Update: {
+          aktif?: boolean
+          created_at?: string
+          id?: string
+          nama?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      create_shipment: { Args: { _row: Json }; Returns: string }
+      create_vendor: { Args: { _nama: string }; Returns: string }
+      import_shipments: {
+        Args: { _dry_run?: boolean; _rows: Json }
+        Returns: Json
+      }
+      mark_arrived: {
+        Args: { _arrival_at?: string; _shipment_id: string }
+        Returns: string
+      }
+      set_user_role: {
+        Args: {
+          _grant: boolean
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: undefined
+      }
+      set_user_vendor: {
+        Args: { _user_id: string; _vendor_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role:
+        | "admin"
+        | "supervisor_cs"
+        | "cs"
+        | "admin_trucking"
+        | "vendor_koordinator"
+      exception_status: "diajukan" | "disetujui" | "ditolak"
+      link_status: "aktif" | "dicabut" | "kedaluwarsa" | "selesai"
+      message_channel: "simulasi" | "whatsapp" | "sms"
+      message_status: "antre" | "terkirim" | "gagal"
+      original_status: "BELUM_DITERIMA" | "DITERIMA_KANTOR"
+      photo_status:
+        | "BELUM_DIUNGGAH"
+        | "MENUNGGU_VERIFIKASI"
+        | "DITERIMA"
+        | "DITOLAK"
+      reject_reason:
+        | "buram"
+        | "halaman_kurang"
+        | "tanpa_tanda_tangan"
+        | "tanpa_cap"
+        | "resi_salah"
+        | "lainnya"
+      upload_source: "kamera" | "galeri" | "atas_nama_sopir"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +967,34 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: [
+        "admin",
+        "supervisor_cs",
+        "cs",
+        "admin_trucking",
+        "vendor_koordinator",
+      ],
+      exception_status: ["diajukan", "disetujui", "ditolak"],
+      link_status: ["aktif", "dicabut", "kedaluwarsa", "selesai"],
+      message_channel: ["simulasi", "whatsapp", "sms"],
+      message_status: ["antre", "terkirim", "gagal"],
+      original_status: ["BELUM_DITERIMA", "DITERIMA_KANTOR"],
+      photo_status: [
+        "BELUM_DIUNGGAH",
+        "MENUNGGU_VERIFIKASI",
+        "DITERIMA",
+        "DITOLAK",
+      ],
+      reject_reason: [
+        "buram",
+        "halaman_kurang",
+        "tanpa_tanda_tangan",
+        "tanpa_cap",
+        "resi_salah",
+        "lainnya",
+      ],
+      upload_source: ["kamera", "galeri", "atas_nama_sopir"],
+    },
   },
 } as const
