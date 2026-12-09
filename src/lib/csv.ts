@@ -116,3 +116,18 @@ export function toCsv(header: string[], rows: (string | number | null | undefine
   };
   return [header, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
 }
+
+/** Isi berkas CSV siap unduh: BOM UTF-8 di depan agar Excel membaca huruf non-ASCII dengan benar. */
+export function csvBlob(text: string): Blob {
+  return new Blob(["\uFEFF" + text], { type: "text/csv;charset=utf-8" });
+}
+
+/** Mengunduh teks CSV sebagai berkas (dengan BOM untuk Excel). */
+export function unduhCsv(namaFile: string, text: string) {
+  const url = URL.createObjectURL(csvBlob(text));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = namaFile;
+  a.click();
+  URL.revokeObjectURL(url);
+}

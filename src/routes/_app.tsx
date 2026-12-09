@@ -25,7 +25,15 @@ export const Route = createFileRoute("/_app")({
 });
 
 const NAV: {
-  to: "/resi" | "/trucking" | "/tugas" | "/vendor" | "/pengguna" | "/kotak-keluar" | "/pengaturan";
+  to:
+    | "/resi"
+    | "/trucking"
+    | "/laporan"
+    | "/tugas"
+    | "/vendor"
+    | "/pengguna"
+    | "/kotak-keluar"
+    | "/pengaturan";
   label: string;
   roles?: AppRole[];
 }[] = [
@@ -33,6 +41,11 @@ const NAV: {
   {
     to: "/trucking",
     label: "Trucking & POD",
+    roles: ["admin", "supervisor_cs", "cs", "admin_trucking", "vendor_koordinator"],
+  },
+  {
+    to: "/laporan",
+    label: "Laporan",
     roles: ["admin", "supervisor_cs", "cs", "admin_trucking", "vendor_koordinator"],
   },
   { to: "/tugas", label: "Tugas" },
