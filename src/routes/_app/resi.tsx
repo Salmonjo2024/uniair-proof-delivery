@@ -129,7 +129,7 @@ function ResiPage() {
           <Input
             aria-label="Cari resi"
             placeholder="Cari no resi, job, customer, sopir…"
-            className="h-11 rounded-xl border-transparent bg-card pl-10 shadow-none"
+            className="glass h-11 rounded-xl pl-10 placeholder:text-foreground/50"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -137,7 +137,7 @@ function ResiPage() {
         <div
           role="group"
           aria-label="Saring status"
-          className="flex gap-1 overflow-x-auto rounded-xl bg-black/[0.045] p-1"
+          className="glass flex gap-1 overflow-x-auto rounded-xl p-1"
         >
           {FILTERS.map((f) => (
             <button
@@ -145,7 +145,7 @@ function ResiPage() {
               type="button"
               aria-pressed={filter === f.key}
               onClick={() => setFilter(f.key)}
-              className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-3.5 text-sm text-muted-foreground transition-colors not-aria-pressed:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-card aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]"
+              className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-3.5 text-sm text-muted-foreground transition-colors not-aria-pressed:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-white/90 aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]"
             >
               {f.label}
               <span className="tabular-nums text-muted-foreground">{counts[f.key]}</span>
@@ -182,7 +182,7 @@ function ResiPage() {
       )}
 
       <Sheet open={!!selected} onOpenChange={(open) => !open && tutup()}>
-        <SheetContent className="bg-app w-full overflow-y-auto border-l-0 p-4 sm:max-w-md sm:p-5">
+        <SheetContent className="w-full border-white/60 bg-white/60 backdrop-blur-2xl backdrop-saturate-150 overflow-y-auto border-l-0 p-4 sm:max-w-md sm:p-5">
           {selected && (
             <>
               <SheetHeader className="mb-3 pr-8 text-left">

@@ -25,8 +25,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
   );
 }
 
-export const AUTH_CARD =
-  "glass-strong w-full max-w-sm space-y-5 rounded-2xl p-7 text-foreground [&_input]:bg-white";
+export const AUTH_CARD = "auth-glass w-full max-w-sm space-y-5 rounded-2xl p-7";
 
 /** Input kata sandi dengan tombol tampilkan/sembunyikan. */
 export function PasswordInput(props: Omit<ComponentProps<"input">, "type">) {

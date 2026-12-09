@@ -112,7 +112,7 @@ export function TautanDialog({
         <Button
           size="sm"
           variant="outline"
-          className={cn("bg-card", triggerClassName)}
+          className={cn("glass-row", triggerClassName)}
           disabled={!shipment.driver}
           title={shipment.driver ? undefined : "Resi belum punya sopir"}
         >

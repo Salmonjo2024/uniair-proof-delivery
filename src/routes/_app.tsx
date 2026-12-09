@@ -49,7 +49,7 @@ function AppLayout() {
   return (
     <div className="bg-app relative flex min-h-screen flex-col">
       <HeroBand
-        className="h-64 md:h-52"
+        className="h-72 [mask-image:linear-gradient(to_bottom,black_55%,transparent)] md:h-64"
         sceneClassName="hidden xl:block top-14 right-[calc(50%-330px)] h-[106px] w-[400px]"
       />
       <header className="glass-nav sticky top-0 z-40 text-navy-foreground">

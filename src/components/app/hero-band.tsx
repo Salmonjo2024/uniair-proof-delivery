@@ -20,7 +20,7 @@ export function HeroBand({
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute inset-x-0 top-0 overflow-hidden bg-navy",
+        "bg-app-vivid pointer-events-none absolute inset-x-0 top-0 overflow-hidden",
         className,
       )}
     >

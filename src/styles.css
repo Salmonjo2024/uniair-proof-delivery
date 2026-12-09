@@ -192,46 +192,130 @@
 }
 
 /*
- * Permukaan aplikasi: datar dan buram (opaque). Nama kelas `glass*` dan `bg-app*` dipertahankan
- * karena dipakai di seluruh halaman dan rencana Tahap 3-5; nilainya kini tanpa blur, tanpa
- * gradien, dan tanpa bayangan pada permukaan yang diam. Pemisah antarpermukaan adalah satu
- * langkah nada plus garis 1px. Bayangan hanya untuk yang mengambang (dialog).
+ * Glassmorphism. Latar berwarna (navy, biru, sian) di belakang, panel kaca putih buram di depan.
+ * Kaca data (tabel, kartu) cukup pekat (>= 60%) agar teks padat tetap kontras >= 4.5:1.
+ * Pengguna dengan prefers-reduced-transparency mendapat permukaan solid tanpa blur.
+ * Nama kelas glass* dan bg-app* dipakai di seluruh halaman dan rencana Tahap 3-5.
  */
 @utility bg-app {
-  background-color: oklch(0.95 0.004 260);
+  background-color: oklch(0.94 0.02 250);
+  background-image:
+    radial-gradient(56rem 36rem at 0% 0%, oklch(0.72 0.16 255 / 0.55), transparent 62%),
+    radial-gradient(48rem 34rem at 100% 8%, oklch(0.8 0.13 215 / 0.55), transparent 60%),
+    radial-gradient(52rem 40rem at 70% 100%, oklch(0.78 0.12 280 / 0.4), transparent 62%),
+    radial-gradient(40rem 30rem at 0% 85%, oklch(0.85 0.1 200 / 0.45), transparent 60%);
+  background-attachment: fixed;
 }
 
-/* Latar halaman masuk: navy polos agar kartu putih menjadi satu-satunya fokus. */
+/* Halaman masuk dan pita judul: navy dengan cahaya biru dan sian. */
 @utility bg-app-vivid {
   background-color: var(--navy);
+  background-image:
+    radial-gradient(40rem 30rem at 8% 0%, oklch(0.55 0.2 258 / 0.8), transparent 60%),
+    radial-gradient(36rem 28rem at 92% 15%, oklch(0.62 0.15 215 / 0.65), transparent 60%),
+    radial-gradient(44rem 34rem at 55% 110%, oklch(0.48 0.17 280 / 0.6), transparent 62%);
 }
 
 @utility glass {
-  background-color: var(--card);
-  border: 1px solid oklch(0.92 0.004 260);
+  background-color: oklch(1 0 0 / 0.62);
+  border: 1px solid oklch(1 0 0 / 0.7);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.85),
+    0 12px 32px -16px oklch(0.27 0.08 262 / 0.3);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
 }
 
-/* Sumur abu di dalam kartu putih: wadah daftar baris-kartu dan kelompok data. */
+/* Kaca tipis untuk wadah di dalam kaca (jalur filter, wadah tabel): tanpa blur ganda. */
+@utility glass-track {
+  background-color: oklch(1 0 0 / 0.38);
+  border: 1px solid oklch(1 0 0 / 0.55);
+}
+
+/* Baris dan kontrol di atas kaca: putih lebih pekat, tanpa blur. */
+@utility glass-row {
+  background-color: oklch(1 0 0 / 0.72);
+}
+
+/* Sumur di dalam kartu kaca: kelompok data key-value. */
 @utility well {
-  background-color: oklch(0.965 0.003 260);
+  background-color: oklch(1 0 0 / 0.5);
+  border: 1px solid oklch(1 0 0 / 0.6);
 }
 
-/* Dialog dan kartu masuk: mengambang, jadi boleh berbayang. */
+/* Dialog dan kartu masuk: kaca pekat yang mengambang. */
 @utility glass-strong {
-  background-color: var(--card);
-  border: 1px solid var(--border);
-  box-shadow: 0 24px 48px -16px oklch(0.2 0.08 262 / 0.35);
+  background-color: oklch(1 0 0 / 0.82);
+  border: 1px solid oklch(1 0 0 / 0.75);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.9),
+    0 24px 60px -20px oklch(0.2 0.08 262 / 0.5);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
 }
 
 @utility glass-nav {
-  background-color: var(--navy);
-  border-bottom: 1px solid oklch(1 0 0 / 0.08);
+  background-color: oklch(0.27 0.08 262 / 0.72);
+  border-bottom: 1px solid oklch(1 0 0 / 0.1);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
 }
 
 .dark .glass,
 .dark .glass-strong {
-  background-color: var(--card);
-  border-color: var(--border);
+  background-color: oklch(0.21 0.04 265 / 0.72);
+  border-color: oklch(1 0 0 / 0.1);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06);
+}
+
+/*
+ * Kartu masuk: kaca gelap di atas latar navy bercahaya. Teks putih; kolom isian tetap putih
+ * pekat agar isian terbaca. Kelas biasa (di luar layer) supaya menang atas warna teks utilitas.
+ */
+.auth-glass {
+  color: white;
+  background-color: oklch(1 0 0 / 0.1);
+  border: 1px solid oklch(1 0 0 / 0.22);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.25),
+    0 30px 60px -24px oklch(0.1 0.06 262 / 0.7);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+.auth-glass :is(h1, label) {
+  color: white;
+}
+.auth-glass p {
+  color: oklch(1 0 0 / 0.8);
+}
+.auth-glass [role="alert"] {
+  color: oklch(0.86 0.09 25);
+}
+.auth-glass input {
+  background-color: white;
+  color: var(--foreground);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .auth-glass {
+    background-color: oklch(0.33 0.08 262);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass,
+  .glass-strong,
+  .glass-row,
+  .glass-track,
+  .well {
+    background-color: var(--card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass-nav {
+    background-color: var(--navy);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 /*
