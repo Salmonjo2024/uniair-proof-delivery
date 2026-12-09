@@ -89,6 +89,13 @@ export type Database = {
             foreignKeyName: "driver_sessions_shipment_id_fkey"
             columns: ["shipment_id"]
             isOneToOne: false
+            referencedRelation: "antrean_pod"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_sessions_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
             referencedRelation: "shipments"
             referencedColumns: ["id"]
           },
@@ -195,6 +202,13 @@ export type Database = {
             foreignKeyName: "messages_outbox_shipment_id_fkey"
             columns: ["shipment_id"]
             isOneToOne: false
+            referencedRelation: "antrean_pod"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_outbox_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
             referencedRelation: "shipments"
             referencedColumns: ["id"]
           },
@@ -279,6 +293,13 @@ export type Database = {
             foreignKeyName: "pod_files_pod_id_fkey"
             columns: ["pod_id"]
             isOneToOne: false
+            referencedRelation: "antrean_pod"
+            referencedColumns: ["pod_id"]
+          },
+          {
+            foreignKeyName: "pod_files_pod_id_fkey"
+            columns: ["pod_id"]
+            isOneToOne: false
             referencedRelation: "pods"
             referencedColumns: ["id"]
           },
@@ -314,6 +335,13 @@ export type Database = {
           shipment_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "pod_originals_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: true
+            referencedRelation: "antrean_pod"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "pod_originals_shipment_id_fkey"
             columns: ["shipment_id"]
@@ -363,8 +391,22 @@ export type Database = {
             foreignKeyName: "pod_reviews_exception_fk"
             columns: ["exception_id"]
             isOneToOne: false
+            referencedRelation: "antrean_pod"
+            referencedColumns: ["pengecualian_id"]
+          },
+          {
+            foreignKeyName: "pod_reviews_exception_fk"
+            columns: ["exception_id"]
+            isOneToOne: false
             referencedRelation: "stamp_exceptions"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pod_reviews_pod_id_fkey"
+            columns: ["pod_id"]
+            isOneToOne: false
+            referencedRelation: "antrean_pod"
+            referencedColumns: ["pod_id"]
           },
           {
             foreignKeyName: "pod_reviews_pod_id_fkey"
@@ -422,6 +464,13 @@ export type Database = {
             columns: ["driver_id"]
             isOneToOne: false
             referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pod_upload_links_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "antrean_pod"
             referencedColumns: ["id"]
           },
           {
@@ -489,6 +538,13 @@ export type Database = {
             columns: ["link_id"]
             isOneToOne: false
             referencedRelation: "pod_upload_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pods_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "antrean_pod"
             referencedColumns: ["id"]
           },
           {
@@ -697,6 +753,13 @@ export type Database = {
             foreignKeyName: "stamp_exceptions_pod_id_fkey"
             columns: ["pod_id"]
             isOneToOne: false
+            referencedRelation: "antrean_pod"
+            referencedColumns: ["pod_id"]
+          },
+          {
+            foreignKeyName: "stamp_exceptions_pod_id_fkey"
+            columns: ["pod_id"]
+            isOneToOne: false
             referencedRelation: "pods"
             referencedColumns: ["id"]
           },
@@ -738,6 +801,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "tasks_shipment_id_fkey"
+            columns: ["shipment_id"]
+            isOneToOne: false
+            referencedRelation: "antrean_pod"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "tasks_shipment_id_fkey"
             columns: ["shipment_id"]
@@ -793,12 +863,81 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      antrean_pod: {
+        Row: {
+          alamat: string | null
+          arrival_at: string | null
+          asli_lewat_batas: boolean | null
+          belum_unggah_lewat_24j: boolean | null
+          cs_id: string | null
+          cs_nama: string | null
+          customer: string | null
+          diterima_hari_ini: boolean | null
+          driver_id: string | null
+          id: string | null
+          jam_sejak_arrival: number | null
+          jumlah_koli: number | null
+          no_job: string | null
+          no_resi: string | null
+          no_ti: string | null
+          original_deadline: string | null
+          original_status: Database["public"]["Enums"]["original_status"] | null
+          pengecualian_id: string | null
+          pengecualian_status:
+            | Database["public"]["Enums"]["exception_status"]
+            | null
+          photo_status: Database["public"]["Enums"]["photo_status"] | null
+          pod_cap_tidak_tersedia: boolean | null
+          pod_diterima_at: string | null
+          pod_id: string | null
+          pod_uploaded_at: string | null
+          pod_versi: number | null
+          siap_tagih: boolean | null
+          skor_urgensi: number | null
+          sopir_nama: string | null
+          sopir_vendor: boolean | null
+          tautan_aktif: boolean | null
+          vendor_id: string | null
+          vendor_nama: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "shipments_cs_id_fkey"
+            columns: ["cs_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shipments_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "drivers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shipments_vendor_id_fkey"
+            columns: ["vendor_id"]
+            isOneToOne: false
+            referencedRelation: "vendors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
+      ajukan_pengecualian_cap: {
+        Args: { _alasan: string; _bukti_path: string; _pod_id: string }
+        Returns: string
+      }
       cabut_tautan_sopir: { Args: { _shipment_id: string }; Returns: undefined }
       create_shipment: { Args: { _row: Json }; Returns: string }
       create_vendor: { Args: { _nama: string }; Returns: string }
+      ganti_sopir: {
+        Args: { _driver_id: string; _shipment_id: string }
+        Returns: undefined
+      }
       hit_rate_limit: {
         Args: { _detik: number; _kunci: string; _maks: number }
         Returns: boolean
@@ -810,6 +949,10 @@ export type Database = {
       mark_arrived: {
         Args: { _arrival_at?: string; _shipment_id: string }
         Returns: string
+      }
+      putuskan_pengecualian_cap: {
+        Args: { _catatan: string; _exception_id: string; _setuju: boolean }
+        Returns: undefined
       }
       set_user_role: {
         Args: {
@@ -852,12 +995,33 @@ export type Database = {
       }
       sopir_sesi: { Args: { _session_hash: string }; Returns: Json }
       sopir_status: { Args: { _session_hash: string }; Returns: Json }
+      tandai_asli_diterima: {
+        Args: {
+          _cocok_dengan_foto: boolean
+          _diterima_at: string
+          _penerima: string
+          _shipment_id: string
+        }
+        Returns: string
+      }
       terbitkan_tautan_sopir: {
         Args: { _shipment_id: string; _ulang?: boolean }
         Returns: {
           link_id: string
           versi: number
         }[]
+      }
+      terima_pod: {
+        Args: { _checklist: Json; _pod_id: string }
+        Returns: string
+      }
+      tolak_pod: {
+        Args: {
+          _alasan: Database["public"]["Enums"]["reject_reason"]
+          _catatan: string
+          _pod_id: string
+        }
+        Returns: string
       }
     }
     Enums: {
