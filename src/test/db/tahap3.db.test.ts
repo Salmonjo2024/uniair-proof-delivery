@@ -258,11 +258,16 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await service.from("settings").update({ value: true }).eq("key", "billing_requires_original");
+  // Outbox dihapus sebelum resi (shipment_id menjadi null saat resi dihapus).
   for (const id of Object.values(ids)) {
-    await hapusFolder(id);
     await service.from("messages_outbox").delete().eq("shipment_id", id);
   }
+  // Resi dihapus dulu (pods/pod_files/stamp_exceptions ikut terhapus): foto yang masih tercatat
+  // dilindungi trigger storage pod_photos_lindungi_tercatat dan tidak bisa dihapus.
   await service.from("shipments").delete().like("no_resi", `${PREFIX}%`);
+  for (const id of Object.values(ids)) {
+    await hapusFolder(id);
+  }
   await service.from("drivers").delete().in("hp", [HP_SOPIR_BARU, HP_SOPIR_NONAKTIF]);
 });
 
@@ -539,6 +544,30 @@ describe("Tolak dan unggah ulang", () => {
       .select("status")
       .eq("shipment_id", ids["tolak"]!);
     expect(links).toEqual([{ status: "aktif" }]);
+  });
+
+  it("unggah ulang sopir dengan kiriman yang sudah tercatat: 409 sudah_terkirim, foto v1 tetap", async () => {
+    const { data: f } = await service
+      .from("pod_files")
+      .select("storage_path")
+      .eq("pod_id", versi1)
+      .single();
+    const kirimanV1 = f!.storage_path.split("/")[1]!;
+    const res = await fetch(`${FN}/sopir?aksi=unggah`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "image/jpeg",
+        apikey: anonKey,
+        "x-sesi": pod["tolak"]!.sesi,
+        "x-kiriman": kirimanV1,
+        "x-halaman": "1",
+      },
+      body: new Blob([Uint8Array.from([...JPEG, 1, 2, 3, 4])]),
+    });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { kode: string }).kode).toBe("sudah_terkirim");
+    const { data } = await service.storage.from("pod-photos").download(f!.storage_path);
+    expect(data!.size).toBe(JPEG.length);
   });
 
   it("sopir mengirim ulang (versi 2), status kembali MENUNGGU_VERIFIKASI, versi 1 tetap ada", async () => {

@@ -166,6 +166,7 @@ const podIds: Record<string, string> = {};
 const kirimanSopir: Record<string, string> = {};
 let admin: Akun, csA: Akun, csB: Akun, trucking: Akun, vendor: Akun;
 let driverUniair: string, driverVendor: string, vendorSatuId: string;
+let buktiTercatat: string;
 
 async function buatResi(
   key: string,
@@ -244,11 +245,16 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Outbox dihapus sebelum resi (shipment_id menjadi null saat resi dihapus).
   for (const id of Object.values(ids)) {
-    await hapusFolder(id);
     await service.from("messages_outbox").delete().eq("shipment_id", id);
   }
+  // Resi dihapus dulu (pods/pod_files/stamp_exceptions ikut terhapus): foto yang masih tercatat
+  // dilindungi trigger storage pod_photos_lindungi_tercatat dan tidak bisa dihapus.
   await service.from("shipments").delete().like("no_resi", `${PREFIX}%`);
+  for (const id of Object.values(ids)) {
+    await hapusFolder(id);
+  }
 });
 
 describe("pod-staf: akses dasar", () => {
@@ -347,6 +353,7 @@ describe("pod-staf?aksi=bukti dan bukti_url", () => {
     const r = await stafFile(csA, "bukti", { "x-shipment": ids["pengecualian"]! });
     expect(r.status).toBe(200);
     buktiPath = String(r.body["path"]);
+    buktiTercatat = buktiPath;
     expect(buktiPath).toMatch(
       new RegExp(`^${ids["pengecualian"]}/pengecualian/[0-9a-f-]{36}\\.jpg$`),
     );
@@ -505,15 +512,18 @@ describe("pod-staf?aksi=unggah dan kirim atas nama sopir", () => {
       .eq("shipment_id", ids["atasnama"]!);
     expect(count).toBe(1);
     // Foto POD yang sudah tercatat tidak bisa ditimpa, dan resi sudah tidak menerima kiriman.
-    expect((await unggahAtasNama(trucking, "atasnama", kiriman, 1)).status).toBe(400);
-    const baru = crypto.randomUUID();
-    expect((await unggahAtasNama(trucking, "atasnama", baru, 1)).status).toBe(400);
+    for (const k of [kiriman, crypto.randomUUID()]) {
+      const r2 = await unggahAtasNama(trucking, "atasnama", k, 1);
+      expect(r2.status).toBe(409);
+      expect(r2.body["kode"]).toBe("sudah_terkirim");
+    }
   });
 
   it("cs pemilik mengunggah atas nama setelah POD sopir ditolak (versi 2); kiriman lama tidak bisa ditimpa", async () => {
     expect((await shipment("pengecualian")).photo_status).toBe("DITOLAK");
     const timpa = await unggahAtasNama(csA, "pengecualian", kirimanSopir["pengecualian"]!, 1);
-    expect(timpa.status).toBe(400);
+    expect(timpa.status).toBe(409);
+    expect(timpa.body["kode"]).toBe("sudah_terkirim");
     const k = crypto.randomUUID();
     expect((await unggahAtasNama(csA, "pengecualian", k, 1)).status).toBe(200);
     const r = await kirimAtasNama(csA, "pengecualian", k);
@@ -588,5 +598,38 @@ describe("Perbaikan review Task 1", () => {
       .eq("shipment_id", ids["foto"]!)
       .eq("status", "aktif");
     expect(await baca()).toBe(false);
+  });
+});
+
+describe("Aturan bisnis 8 di lapisan storage", () => {
+  it("foto POD dan bukti yang tercatat tidak bisa ditimpa atau dihapus, bahkan oleh service role", async () => {
+    const { data: f } = await service
+      .from("pod_files")
+      .select("storage_path, pods!inner(shipment_id)")
+      .eq("pods.shipment_id", ids["atasnama"]!)
+      .eq("halaman", 1)
+      .single();
+    const lain = Uint8Array.from([...JPEG, 9, 9, 9]);
+    for (const path of [f!.storage_path, buktiTercatat]) {
+      const up = await service.storage
+        .from("pod-photos")
+        .upload(path, lain, { contentType: "image/jpeg", upsert: true });
+      expect(up.error).not.toBeNull();
+      await service.storage.from("pod-photos").remove([path]);
+      const { data } = await service.storage.from("pod-photos").download(path);
+      expect(data!.size).toBe(JPEG.length);
+    }
+  });
+
+  it("halaman yang belum tercatat tetap bisa diunggah ulang (upsert sebelum kirim)", async () => {
+    const path = `${ids["kosong"]}/${crypto.randomUUID()}/1.jpg`;
+    for (const isi of [JPEG, Uint8Array.from([...JPEG, 7])]) {
+      const { error } = await service.storage
+        .from("pod-photos")
+        .upload(path, isi, { contentType: "image/jpeg", upsert: true });
+      expect(error).toBeNull();
+    }
+    const { data } = await service.storage.from("pod-photos").download(path);
+    expect(data!.size).toBe(JPEG.length + 1);
   });
 });

@@ -3,12 +3,19 @@
 // fungsi sopir_* dengan service role; halaman sopir tidak pernah menyentuh database langsung.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { cors, json } from "../_shared/http.ts";
+import {
+  bacaIsianKiriman,
+  bacaJpeg,
+  bacaJson,
+  BUCKET,
+  buangBadan,
+  kirimanTercatat,
+  PESAN_POD,
+  UUID_RE,
+} from "../_shared/pod.ts";
 import { acak, bacaToken, hashOtp, kodeOtp, sha256 } from "../_shared/tautan.ts";
 
 const EXTRA_HEADERS = ["x-sesi", "x-kiriman", "x-halaman"];
-const MAX_BYTES = 5 * 1024 * 1024;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const BUCKET = "pod-photos";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -21,20 +28,14 @@ const TAUTAN_TIDAK_BERLAKU = {
 };
 
 const PESAN: Record<string, string> = {
+  ...PESAN_POD,
   batas_kirim: "Kode sudah dikirim 3 kali dalam 1 jam. Coba lagi nanti.",
   kode_salah: "Kode salah.",
   kode_kedaluwarsa: "Kode sudah tidak berlaku. Minta kode baru.",
   terlalu_banyak: "Terlalu banyak percobaan. Minta kode baru.",
   sesi_habis: "Sesi berakhir. Masukkan kode baru untuk melanjutkan.",
-  sudah_terkirim: "POD untuk resi ini sudah terkirim dan sedang diperiksa CS.",
-  jumlah_halaman: "Kirim 1 sampai 10 halaman foto.",
-  nama_penerima: "Isi nama penerima.",
-  alasan_tanpa_cap: "Tulis alasan customer tidak bisa memberi cap.",
-  halaman_tidak_valid: "Data halaman foto tidak lengkap. Coba kirim ulang.",
-  kiriman_tidak_valid: "Kiriman tidak valid.",
   pengiriman_belum_tersedia:
     "Pengiriman kode lewat WhatsApp/SMS belum tersedia. Hubungi CS Uniair.",
-  terlalu_cepat: "Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.",
 };
 
 type Handler = (req: Request, origin: string | null, ip: string) => Promise<Response>;
@@ -61,15 +62,6 @@ async function batasLaju(kunci: string, detik: number, maks: number): Promise<bo
 
 function samarkanHp(hp: string): string {
   return `nomor berakhiran ${hp.slice(-4)}`;
-}
-
-async function bacaJson(req: Request): Promise<Record<string, unknown> | null> {
-  try {
-    const body = await req.json();
-    return body && typeof body === "object" && !Array.isArray(body) ? body : null;
-  } catch {
-    return null;
-  }
 }
 
 // ---------------------------------------------------------------- aksi
@@ -183,90 +175,32 @@ const unggah: Handler = async (req, origin) => {
   });
   if (!info) return gagal("sesi_habis", 401, origin);
   if (!info.boleh_unggah) return gagal("sudah_terkirim", 409, origin);
+  // Kiriman yang sudah tercatat (misalnya jawaban kirim sebelumnya hilang di jalan) tidak boleh
+  // ditimpa; klien sopir lanjut ke kirim dan mendapat ulang: true.
+  if (await kirimanTercatat(db, kiriman)) return gagal("sudah_terkirim", 409, origin);
 
-  if ((req.headers.get("content-type") ?? "").split(";")[0]!.trim() !== "image/jpeg") {
-    return json({ kode: "format", error: "Foto harus JPEG." }, 415, origin, EXTRA_HEADERS);
-  }
-  const declared = Number(req.headers.get("content-length") ?? "0");
-  if (declared > MAX_BYTES) {
-    return json(
-      { kode: "ukuran", error: "Foto terlalu besar (maks. 5 MB)." },
-      413,
-      origin,
-      EXTRA_HEADERS,
-    );
-  }
-  const bytes = new Uint8Array(await req.arrayBuffer());
-  if (bytes.length === 0 || bytes.length > MAX_BYTES) {
-    return json(
-      { kode: "ukuran", error: "Foto terlalu besar (maks. 5 MB)." },
-      413,
-      origin,
-      EXTRA_HEADERS,
-    );
-  }
-  // Periksa isi file, bukan hanya header: JPEG selalu diawali FF D8 FF.
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
-    return json({ kode: "format", error: "Foto harus JPEG." }, 415, origin, EXTRA_HEADERS);
-  }
+  const bytes = await bacaJpeg(req);
+  if (!(bytes instanceof Uint8Array)) return gagal(bytes.kode, bytes.status, origin);
 
   const path = `${info.shipment_id}/${kiriman}/${halaman}.jpg`;
   const { error } = await db.storage
     .from(BUCKET)
     .upload(path, bytes, { contentType: "image/jpeg", upsert: true });
-  if (error) throw new Error(`storage: ${error.message}`);
+  if (error) {
+    // Kiriman tercatat di sela pemeriksaan dan unggah: storage menolak menimpa foto tercatat.
+    if (await kirimanTercatat(db, kiriman)) return gagal("sudah_terkirim", 409, origin);
+    throw new Error(`storage: ${error.message}`);
+  }
   return ok({ ok: true, halaman, ukuran: bytes.length }, origin);
 };
-
-type HalamanMasuk = { halaman: number; sumber: string; peringatan: string[] };
-
-function bacaLokasi(v: unknown): Record<string, number> | null {
-  if (!v || typeof v !== "object") return null;
-  const o = v as Record<string, unknown>;
-  const lat = Number(o["lat"]);
-  const lng = Number(o["lng"]);
-  const akurasi = Number(o["akurasi"]);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-    return null;
-  }
-  return { lat, lng, ...(Number.isFinite(akurasi) && akurasi >= 0 ? { akurasi } : {}) };
-}
 
 const kirim: Handler = async (req, origin) => {
   const body = await bacaJson(req);
   const sesi = body?.["sesi"];
-  const kiriman = body?.["kiriman"];
   if (typeof sesi !== "string" || sesi.length > 100) return gagal("sesi_habis", 401, origin);
-  if (typeof kiriman !== "string" || !UUID_RE.test(kiriman)) {
-    return gagal("kiriman_tidak_valid", 400, origin);
-  }
-  const capOk = body?.["cap_ok"] === true;
-  const capTidakTersedia = body?.["cap_tidak_tersedia"] === true;
-  // Aturan bisnis 4: cap wajib, kecuali sopir menyatakan customer tidak bisa memberi cap.
-  if (capOk === capTidakTersedia) {
-    return json(
-      {
-        kode: "cap",
-        error:
-          'Centang "POD sudah ditandatangani dan dicap" atau pilih "Customer tidak bisa memberi cap".',
-      },
-      400,
-      origin,
-      EXTRA_HEADERS,
-    );
-  }
-  const halamanRaw = Array.isArray(body?.["halaman"]) ? (body!["halaman"] as unknown[]) : [];
-  const halaman: HalamanMasuk[] = halamanRaw.map((h) => {
-    const o = (h ?? {}) as Record<string, unknown>;
-    return {
-      halaman: Number(o["halaman"]),
-      sumber: o["sumber"] === "galeri" ? "galeri" : "kamera",
-      peringatan: Array.isArray(o["peringatan"])
-        ? (o["peringatan"] as unknown[]).filter((p): p is string => p === "buram" || p === "gelap")
-        : [],
-    };
-  });
-  if (halaman.length < 1 || halaman.length > 10) return gagal("jumlah_halaman", 400, origin);
+  const isian = bacaIsianKiriman(body, (o) => (o["sumber"] === "galeri" ? "galeri" : "kamera"));
+  if ("status" in isian) return gagal(isian.kode, isian.status, origin);
+  const { kiriman, halaman } = isian;
 
   const hash = await sha256(sesi);
   const info = await rpc<{ shipment_id: string } | null>("sopir_sesi", { _session_hash: hash });
@@ -297,14 +231,11 @@ const kirim: Handler = async (req, origin) => {
   }>("sopir_kirim", {
     _session_hash: hash,
     _client_submission_id: kiriman,
-    _nama_penerima: typeof body?.["nama_penerima"] === "string" ? body["nama_penerima"] : "",
-    _catatan: typeof body?.["catatan"] === "string" ? body["catatan"].slice(0, 1000) : null,
-    _cap_tidak_tersedia: capTidakTersedia,
-    _alasan_tanpa_cap:
-      typeof body?.["alasan_tanpa_cap"] === "string"
-        ? body["alasan_tanpa_cap"].slice(0, 500)
-        : null,
-    _lokasi: bacaLokasi(body?.["lokasi"]),
+    _nama_penerima: isian.namaPenerima,
+    _catatan: isian.catatan,
+    _cap_tidak_tersedia: isian.capTidakTersedia,
+    _alasan_tanpa_cap: isian.alasanTanpaCap,
+    _lokasi: isian.lokasi,
     _halaman: daftar,
   });
   if (!hasil.ok) {
@@ -342,8 +273,11 @@ Deno.serve(async (req) => {
   if (!handler) return json({ error: "Aksi tidak dikenal" }, 400, origin, EXTRA_HEADERS);
 
   try {
-    if (!(await batasLaju(`ip:${ip}`, 60, 120))) return gagal("terlalu_cepat", 429, origin);
-    return await handler(req, origin, ip);
+    const res = (await batasLaju(`ip:${ip}`, 60, 120))
+      ? await handler(req, origin, ip)
+      : gagal("terlalu_cepat", 429, origin);
+    await buangBadan(req);
+    return res;
   } catch (e) {
     console.error(aksi, e instanceof Error ? e.message : e);
     return json(
