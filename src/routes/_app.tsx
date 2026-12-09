@@ -8,7 +8,7 @@ import { BannerSimulasi } from "@/components/pengaturan/banner-simulasi";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { modeEfektif, pengaturanQuery } from "@/lib/pesan";
+import { modeEfektifQuery } from "@/lib/pesan";
 import { hasAnyRole, meQuery, ROLE_LABEL, type AppRole } from "@/lib/session";
 import { jumlahTugasSaya, tugasQuery } from "@/lib/tugas";
 import { cn } from "@/lib/utils";
@@ -47,8 +47,8 @@ function AppLayout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const punyaPeran = !!me && me.roles.length > 0;
-  // Pengaturan hanya terbaca staf internal (RLS); koordinator vendor tidak mendapat baris.
-  const pengaturan = useQuery({ ...pengaturanQuery(), enabled: punyaPeran });
+  // Mode efektif lewat RPC: terbaca semua peran, termasuk koordinator vendor.
+  const mode = useQuery({ ...modeEfektifQuery(), enabled: punyaPeran });
   const tugas = useQuery({ ...tugasQuery("terbuka"), enabled: punyaPeran });
 
   useEffect(() => {
@@ -65,11 +65,7 @@ function AppLayout() {
 
   const nav = NAV.filter((n) => !n.roles || hasAnyRole(me, n.roles));
   const roleText = me.roles.map((r) => ROLE_LABEL[r]).join(", ") || "Tanpa peran";
-  // Tanpa baris pengaturan (bukan staf internal) mode tidak diketahui, jadi pita tidak ditampilkan.
-  const simulasi =
-    !!pengaturan.data &&
-    Object.keys(pengaturan.data).length > 0 &&
-    modeEfektif(pengaturan.data) === "simulasi";
+  const simulasi = mode.data === "simulasi";
   const jumlahTugas = tugas.data ? jumlahTugasSaya(tugas.data.rows, me) : 0;
   // Menu panjang (admin, supervisor) baru muat sebaris di layar lebar; di bawahnya menu pindah ke
   // baris kedua supaya tidak bertabrakan dengan nama pengguna.

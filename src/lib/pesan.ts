@@ -125,6 +125,24 @@ export function modeEfektif(p: Pengaturan): ModePesan {
   return p["penyedia_siap"] === true && p["pesan_langsung_sejak"] != null ? "langsung" : "ditahan";
 }
 
+export const MODE_EFEKTIF_KEY = ["mode-pesan-efektif"] as const;
+
+/**
+ * Mode efektif lewat RPC `mode_pesan_efektif` (semua pengguna yang masuk, termasuk koordinator
+ * vendor yang tidak bisa membaca tabel settings). Dipakai pita simulasi di layout staf.
+ */
+export const modeEfektifQuery = () =>
+  queryOptions({
+    queryKey: MODE_EFEKTIF_KEY,
+    staleTime: 30_000,
+    refetchInterval: 120_000,
+    queryFn: async (): Promise<ModePesan | null> => {
+      const { data, error } = await supabase.rpc("mode_pesan_efektif");
+      if (error) throw error;
+      return data === "simulasi" || data === "langsung" || data === "ditahan" ? data : null;
+    },
+  });
+
 export const MODE_LABEL: Record<ModePesan, { label: string; tone: StatusTone }> = {
   simulasi: { label: "Simulasi", tone: "warning" },
   langsung: { label: "Langsung", tone: "success" },
@@ -137,6 +155,7 @@ export async function simpanPengaturan(queryClient: QueryClient, key: string, va
   if (error) throw error;
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: PENGATURAN_KEY }),
+    queryClient.invalidateQueries({ queryKey: MODE_EFEKTIF_KEY }),
     queryClient.invalidateQueries({ queryKey: ["antrean-pod"] }),
   ]);
 }

@@ -739,6 +739,37 @@ describe("mode pesan langsung", () => {
 });
 
 describe("hak akses penjadwal, pengaturan, templat, dan hari libur", () => {
+  it("mode_pesan_efektif: terbaca semua pengguna yang masuk (juga vendor), anon ditolak", async () => {
+    // Mode yang diharapkan dihitung dari setting global (tidak diubah uji ini), sama dengan
+    // private.mode_pesan(): langsung hanya bila penyedia siap dan waktu aktif tercatat.
+    const { data: s } = await service
+      .from("settings")
+      .select("key,value")
+      .in("key", ["mode_pesan", "penyedia_siap", "pesan_langsung_sejak"]);
+    const v = Object.fromEntries((s ?? []).map((r) => [r.key, r.value]));
+    const diharapkan =
+      v["mode_pesan"] !== "langsung"
+        ? "simulasi"
+        : v["penyedia_siap"] === true && v["pesan_langsung_sejak"] != null
+          ? "langsung"
+          : "ditahan";
+    expect(diharapkan).toBe("simulasi");
+
+    // Koordinator vendor tidak bisa membaca tabel settings, tetapi mendapat mode lewat RPC.
+    const { data: settingVendor } = await vendor.client.from("settings").select("key");
+    expect(settingVendor).toEqual([]);
+    for (const akun of [vendor, csA, supervisor, admin]) {
+      const { data, error } = await akun.client.rpc("mode_pesan_efektif");
+      expect(error).toBeNull();
+      expect(data).toBe(diharapkan);
+    }
+
+    const anon = createClient<Database>(url, anonKey, opts);
+    const { data: dAnon, error: eAnon } = await anon.rpc("mode_pesan_efektif");
+    expect(dAnon).toBeNull();
+    expect(eAnon?.code).toBe("42501");
+  });
+
   it("cs dan admin tidak bisa memanggil fungsi penjadwal (hanya service role)", async () => {
     for (const akun of [csA, admin]) {
       const { error } = await akun.client.rpc("penjadwal_tick", {});

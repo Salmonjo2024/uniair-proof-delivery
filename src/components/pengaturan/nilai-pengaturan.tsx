@@ -2,6 +2,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Loader2, RotateCcw, Save } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -116,9 +126,13 @@ function BarisAngka({ def, nilai }: { def: DefinisiAngka; nilai: unknown }) {
 function BarisTagihan({ nilai }: { nilai: unknown }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  // Nilai yang menunggu konfirmasi; null berarti dialog tertutup. Teks dialog memakai nilai
+  // kebalikan dari yang tersimpan (sakelar selalu mengusulkan kebalikannya).
+  const [usulan, setUsulan] = useState<boolean | null>(null);
   const aktif = nilai !== false; // default server: true
 
   async function ubah(v: boolean) {
+    setUsulan(null);
     setBusy(true);
     try {
       await simpanPengaturan(queryClient, "billing_requires_original", v);
@@ -151,8 +165,35 @@ function BarisTagihan({ nilai }: { nilai: unknown }) {
       <div className="flex flex-none items-center gap-2">
         {busy && <Loader2 aria-label="Menyimpan" className="size-4 animate-spin" />}
         <span className="text-sm text-muted-foreground">{aktif ? "Aktif" : "Mati"}</span>
-        <Switch id="setel-billing" checked={aktif} disabled={busy} onCheckedChange={ubah} />
+        <Switch
+          id="setel-billing"
+          checked={aktif}
+          disabled={busy}
+          onCheckedChange={(v) => setUsulan(v)}
+        />
       </div>
+      <AlertDialog open={usulan !== null} onOpenChange={(o) => !o && setUsulan(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {!aktif
+                ? "Wajibkan kertas asli untuk siap kirim tagihan?"
+                : "Siap kirim tagihan tanpa kertas asli?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {!aktif
+                ? 'Label "Siap kirim tagihan" hanya muncul setelah foto POD diterima dan kertas asli diterima kantor. Resi yang kertas aslinya belum diterima kehilangan label itu.'
+                : 'Label "Siap kirim tagihan" muncul begitu foto POD diterima, walau kertas asli belum diterima kantor. Berlaku untuk semua resi.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction onClick={() => usulan !== null && ubah(usulan)}>
+              {!aktif ? "Ya, wajibkan" : "Ya, tanpa kertas asli"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </li>
   );
 }

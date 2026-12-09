@@ -1015,6 +1015,7 @@ export type Database = {
         Args: { _arrival_at?: string; _shipment_id: string }
         Returns: string
       }
+      mode_pesan_efektif: { Args: Record<PropertyKey, never>; Returns: string }
       pengirim_ambil: {
         Args: { _batas?: number }
         Returns: {
