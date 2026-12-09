@@ -4,18 +4,12 @@ import { useState } from "react";
 import { Loader2, Send, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/page-header";
+import { RowTable, rowTd, rowTh, rowTr } from "@/components/app/row-table";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
 import {
   ALL_ROLES,
@@ -96,7 +90,7 @@ function InviteForm() {
   return (
     <form
       onSubmit={submit}
-      className="glass grid gap-3 rounded-xl p-4 md:grid-cols-2 lg:grid-cols-[1.5fr_1.5fr_1fr_1fr_auto] lg:items-end"
+      className="glass grid gap-3 rounded-2xl p-4 md:grid-cols-2 lg:grid-cols-[1.5fr_1.5fr_1fr_1fr_auto] lg:items-end"
     >
       <h2 className="flex items-center gap-2 text-sm font-semibold text-navy md:col-span-2 lg:col-span-5">
         <UserPlus aria-hidden className="size-4" />
@@ -226,11 +220,11 @@ function UserTable({ myId }: { myId: string }) {
 
   return (
     <>
-      <ul className="glass divide-y divide-border/70 overflow-hidden rounded-xl md:hidden">
+      <ul className="space-y-2 md:hidden">
         {users.map(({ p, mine }) => {
           const e = editors(p, mine);
           return (
-            <li key={p.id} className="space-y-2.5 px-4 py-3.5">
+            <li key={p.id} className="glass space-y-2.5 rounded-2xl px-4 py-3.5">
               <div className="min-w-0">
                 <div className="truncate font-medium">{p.nama || "—"}</div>
                 <div className="truncate text-sm text-muted-foreground">{p.email}</div>
@@ -241,37 +235,31 @@ function UserTable({ myId }: { myId: string }) {
           );
         })}
       </ul>
-      <div className="glass hidden overflow-hidden rounded-xl md:block">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Nama</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Peran</TableHead>
-                <TableHead>Vendor</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {users.map(({ p, mine }) => {
-                const e = editors(p, mine);
-                return (
-                  <TableRow key={p.id} className="hover:bg-muted/50">
-                    <TableCell className="whitespace-nowrap font-medium">{p.nama || "—"}</TableCell>
-                    <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                      {p.email}
-                    </TableCell>
-                    <TableCell>{e.roles}</TableCell>
-                    <TableCell>
-                      {e.vendor ?? <span className="text-muted-foreground">—</span>}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
+      <RowTable className="hidden md:block">
+        <thead>
+          <tr>
+            <th className={rowTh}>Nama</th>
+            <th className={rowTh}>Email</th>
+            <th className={rowTh}>Peran</th>
+            <th className={rowTh}>Vendor</th>
+          </tr>
+        </thead>
+        <tbody>
+          {users.map(({ p, mine }) => {
+            const e = editors(p, mine);
+            return (
+              <tr key={p.id} className={rowTr}>
+                <td className={cn(rowTd, "whitespace-nowrap font-medium")}>{p.nama || "—"}</td>
+                <td className={cn(rowTd, "whitespace-nowrap text-muted-foreground")}>{p.email}</td>
+                <td className={rowTd}>{e.roles}</td>
+                <td className={rowTd}>
+                  {e.vendor ?? <span className="text-muted-foreground">—</span>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </RowTable>
     </>
   );
 }
@@ -295,7 +283,7 @@ function RoleEditor({
       {mine.map((r) => (
         <span
           key={r}
-          className="inline-flex h-7 items-center gap-0.5 rounded-full border border-info/25 bg-info/10 pl-2.5 pr-1 text-xs font-medium text-info"
+          className="inline-flex h-7 flex-none items-center gap-0.5 rounded-md bg-info/12 pl-2.5 pr-1 text-xs font-medium text-info"
         >
           {ROLE_LABEL[r]}
           {!(r === "admin" && lockAdmin) && (
@@ -303,7 +291,7 @@ function RoleEditor({
               type="button"
               aria-label={`Cabut peran ${ROLE_LABEL[r]} dari ${email}`}
               title="Cabut peran"
-              className="grid size-6 place-items-center rounded-full text-info/70 transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="grid size-6 place-items-center rounded text-info/70 transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => onChange(r, false)}
             >
               <X className="size-3.5" />
@@ -315,7 +303,7 @@ function RoleEditor({
         <NativeSelect
           size="sm"
           aria-label={`Tambah peran untuk ${email}`}
-          className="h-7 rounded-full border-dashed"
+          className="h-7 rounded-md border-dashed"
           value=""
           onChange={(e) => e.target.value && onChange(e.target.value as AppRole, true)}
         >

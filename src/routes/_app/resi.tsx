@@ -1,37 +1,24 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Loader2, MapPinCheck, PackageSearch, Search } from "lucide-react";
-import { toast } from "sonner";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { ChevronRight, Loader2, PackageSearch, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { PageHeader } from "@/components/app/page-header";
+import { RowTable, rowTd, rowTh, rowTr } from "@/components/app/row-table";
 import { StatusBadge } from "@/components/app/status-badge";
 import { AddShipmentDialog } from "@/components/resi/add-dialog";
+import { ResiDetail } from "@/components/resi/detail-panel";
 import { ImportDialog } from "@/components/resi/import-dialog";
+import { MarkArrivedButton } from "@/components/resi/mark-arrived";
 import { TautanDialog } from "@/components/resi/tautan-dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { cn } from "@/lib/utils";
-import { supabase } from "@/integrations/supabase/client";
 import { errorMessage, formatWib, hasAnyRole, meQuery } from "@/lib/session";
 import {
   ORIGINAL_STATUS_LABEL,
@@ -41,8 +28,14 @@ import {
   shipmentsQuery,
   type ShipmentRow,
 } from "@/lib/shipments";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/resi")({
+  // `?resi=<no resi>` membuka panel detail, jadi tautan ke satu resi bisa dibagikan.
+  validateSearch: (search: Record<string, unknown>): { resi?: string } => {
+    const resi = search["resi"];
+    return typeof resi === "string" && resi ? { resi } : {};
+  },
   head: () => ({
     meta: [
       { title: "Data Resi — Uniair POD" },
@@ -70,16 +63,21 @@ const FILTERS: { key: Filter; label: string; test: (s: ShipmentRow) => boolean }
   { key: "ditolak", label: "Ditolak", test: (s) => s.photo_status === "DITOLAK" },
 ];
 
+type Aksi = { canManage: boolean; canLink: boolean; isAdmin: boolean };
+
 function ResiPage() {
   const { data: me } = useQuery(meQuery());
   const shipments = useQuery(shipmentsQuery());
   const isMobile = useIsMobile();
+  const { resi: selectedResi } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("semua");
-  const canManage = hasAnyRole(me, ["admin", "admin_trucking"]);
-  const canLink = hasAnyRole(me, ["admin", "admin_trucking", "supervisor_cs", "cs"]);
-  const isAdmin = hasAnyRole(me, ["admin"]);
-  const aksi = { canManage, canLink, isAdmin };
+  const aksi: Aksi = {
+    canManage: hasAnyRole(me, ["admin", "admin_trucking"]),
+    canLink: hasAnyRole(me, ["admin", "admin_trucking", "supervisor_cs", "cs"]),
+    isAdmin: hasAnyRole(me, ["admin"]),
+  };
 
   const all = useMemo(() => shipments.data ?? [], [shipments.data]);
   const counts = useMemo(
@@ -102,6 +100,8 @@ function ResiPage() {
             .some((v) => v!.toLowerCase().includes(needle))),
     );
   }, [all, q, filter]);
+  const selected = selectedResi ? all.find((s) => s.no_resi === selectedResi) : undefined;
+  const tutup = () => navigate({ search: {}, replace: true });
 
   return (
     <div className="space-y-5">
@@ -109,7 +109,7 @@ function ResiPage() {
         title="Data Resi"
         description={shipments.data ? `${all.length} resi yang dapat Anda lihat` : "Memuat…"}
         actions={
-          canManage && (
+          aksi.canManage && (
             <>
               <AddShipmentDialog />
               <ImportDialog />
@@ -118,13 +118,18 @@ function ResiPage() {
         }
       />
 
+      {shipments.data && <Ringkasan all={all} />}
+
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="relative w-full lg:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
           <Input
             aria-label="Cari resi"
             placeholder="Cari no resi, job, customer, sopir…"
-            className="glass h-10 pl-9"
+            className="h-11 rounded-xl border-transparent bg-card pl-10 shadow-none"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -132,7 +137,7 @@ function ResiPage() {
         <div
           role="group"
           aria-label="Saring status"
-          className="glass flex gap-1 overflow-x-auto rounded-xl p-1"
+          className="flex gap-1 overflow-x-auto rounded-xl bg-black/[0.045] p-1"
         >
           {FILTERS.map((f) => (
             <button
@@ -140,12 +145,10 @@ function ResiPage() {
               type="button"
               aria-pressed={filter === f.key}
               onClick={() => setFilter(f.key)}
-              className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-navy aria-pressed:text-navy-foreground aria-pressed:shadow-sm"
+              className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-3.5 text-sm text-muted-foreground transition-colors not-aria-pressed:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-card aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]"
             >
               {f.label}
-              <span className="rounded-full bg-black/5 px-1.5 text-xs tabular-nums [[aria-pressed=true]_&]:bg-white/20">
-                {counts[f.key]}
-              </span>
+              <span className="tabular-nums text-muted-foreground">{counts[f.key]}</span>
             </button>
           ))}
         </div>
@@ -158,114 +161,193 @@ function ResiPage() {
       )}
 
       {shipments.isLoading ? (
-        <div className="glass grid place-items-center rounded-xl py-16 text-muted-foreground">
+        <div className="glass grid place-items-center rounded-2xl py-16 text-muted-foreground">
           <Loader2 className="animate-spin" aria-label="Memuat" />
         </div>
       ) : rows.length === 0 ? (
-        <div className="glass rounded-xl px-6 py-14 text-center">
+        <div className="glass rounded-2xl px-6 py-14 text-center">
           <PackageSearch aria-hidden className="mx-auto size-8 text-muted-foreground/70" />
           <p className="mt-3 text-sm text-muted-foreground">
             {q || filter !== "semua" ? "Tidak ada resi yang cocok." : "Belum ada resi."}
           </p>
         </div>
       ) : isMobile ? (
-        <ul className="glass divide-y divide-border/70 overflow-hidden rounded-xl">
+        <ul className="space-y-2">
           {rows.map((s) => (
             <ShipmentItem key={s.id} s={s} aksi={aksi} />
           ))}
         </ul>
       ) : (
-        <div className="glass overflow-hidden rounded-xl">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>No resi</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead className="text-right">Koli</TableHead>
-                  <TableHead>Sopir</TableHead>
-                  <TableHead>CS</TableHead>
-                  <TableHead>Tiba</TableHead>
-                  <TableHead>Status</TableHead>
-                  {canLink && (
-                    <TableHead>
-                      <span className="sr-only">Aksi</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((s) => (
-                  <TableRow key={s.id} data-resi={s.no_resi} className="hover:bg-muted/50">
-                    <TableCell className="whitespace-nowrap">
-                      <ResiCode s={s} />
-                      <div className="mt-0.5 font-mono text-xs text-muted-foreground">
-                        {s.no_ti ?? "—"} · {s.no_job ?? "—"}
-                      </div>
-                    </TableCell>
-                    <TableCell className="min-w-48 max-w-64">
-                      <div className="truncate font-medium" title={s.customer}>
-                        {s.customer}
-                      </div>
-                      <div className="truncate text-xs text-muted-foreground" title={s.alamat}>
-                        {s.alamat}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{s.jumlah_koli}</TableCell>
-                    <TableCell className="whitespace-nowrap text-sm">
-                      <DriverText s={s} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-sm">
-                      {s.cs?.nama || s.cs?.email || (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-sm tabular-nums">
-                      <ArrivalCell s={s} canManage={canManage} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col items-start gap-1">
-                        <StatusBadges s={s} />
-                      </div>
-                    </TableCell>
-                    {canLink && (
-                      <TableCell className="text-right">
-                        {s.photo_status !== "DITERIMA" && (
-                          <TautanDialog shipment={s} isAdmin={isAdmin} />
-                        )}
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
+        <ResiTable rows={rows} aksi={aksi} selected={selectedResi} />
       )}
+
+      <Sheet open={!!selected} onOpenChange={(open) => !open && tutup()}>
+        <SheetContent className="bg-app w-full overflow-y-auto border-l-0 p-4 sm:max-w-md sm:p-5">
+          {selected && (
+            <>
+              <SheetHeader className="mb-3 pr-8 text-left">
+                <SheetTitle className="text-base text-navy">Detail resi</SheetTitle>
+                <SheetDescription>{selected.customer}</SheetDescription>
+              </SheetHeader>
+              <ResiDetail
+                s={selected}
+                canLink={aksi.canLink}
+                canManage={aksi.canManage}
+                isAdmin={aksi.isAdmin}
+              />
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
 
-function ResiCode({ s }: { s: ShipmentRow }) {
+/** Tiga angka yang tidak diulang oleh tab saring: total, foto diterima, kertas asli di kantor. */
+function Ringkasan({ all }: { all: ShipmentRow[] }) {
+  const total = all.length;
+  const fotoDiterima = all.filter((s) => s.photo_status === "DITERIMA").length;
+  const asliDiKantor = all.filter((s) => s.original_status === "DITERIMA_KANTOR").length;
+  const items = [
+    { label: "Total resi", value: total, of: null },
+    { label: "Foto POD diterima", value: fotoDiterima, of: total },
+    { label: "Kertas asli di kantor", value: asliDiKantor, of: total },
+  ];
   return (
-    <span className="inline-flex items-center gap-2">
-      <span className="font-mono text-xs font-semibold text-navy">{s.no_resi}</span>
-      {s.is_sample && (
-        <span className="rounded-full border border-border bg-muted/80 px-1.5 text-[11px] text-muted-foreground">
-          contoh
-        </span>
-      )}
-    </span>
+    <dl className="glass grid grid-cols-3 divide-x divide-border/70 rounded-2xl py-4">
+      {items.map((it) => (
+        <div key={it.label} className="px-4 sm:px-6">
+          <dt className="text-xs text-muted-foreground sm:text-sm">{it.label}</dt>
+          <dd className="mt-1 flex items-baseline gap-1.5">
+            <span className="text-2xl font-semibold tabular-nums tracking-tight sm:text-3xl">
+              {it.value}
+            </span>
+            {it.of !== null && (
+              <span className="text-sm tabular-nums text-muted-foreground">dari {it.of}</span>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
-function DriverText({ s }: { s: ShipmentRow }) {
-  if (!s.driver) return <span className="text-muted-foreground">Belum ada sopir</span>;
+/** Tabel desktop: tiap baris adalah kartu putih di atas sumur abu; klik baris membuka detail. */
+function ResiTable({
+  rows,
+  aksi,
+  selected,
+}: {
+  rows: ShipmentRow[];
+  aksi: Aksi;
+  selected: string | undefined;
+}) {
+  const navigate = useNavigate({ from: Route.fullPath });
   return (
-    <>
-      <div>{s.driver.nama}</div>
-      <div className="text-xs text-muted-foreground">{s.vendor?.nama ?? "Uniair"}</div>
-    </>
+    <div className="overflow-x-auto rounded-2xl bg-black/[0.035] px-2 pb-1 pt-3">
+      <table className="w-full border-separate border-spacing-y-1.5 text-sm">
+        <thead>
+          <tr>
+            <th className={rowTh}>No resi</th>
+            <th className={rowTh}>Customer</th>
+            <th className={cn(rowTh, "text-right")}>Koli</th>
+            <th className={rowTh}>Sopir</th>
+            <th className={rowTh}>CS</th>
+            <th className={rowTh}>Tiba</th>
+            <th className={rowTh}>Status</th>
+            <th className={rowTh}>
+              <span className="sr-only">Aksi</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((s) => (
+            <tr
+              key={s.id}
+              data-resi={s.no_resi}
+              data-selected={selected === s.no_resi || undefined}
+              onClick={(e) => {
+                // Klik pada tombol/tautan di baris, atau di dialog yang dirender lewat portal
+                // (event React tetap menggelembung ke sini), tidak ikut membuka detail.
+                const t = e.target as HTMLElement;
+                if (!e.currentTarget.contains(t) || t.closest("a,button")) return;
+                navigate({ search: { resi: s.no_resi } });
+              }}
+              className={cn(rowTr, "cursor-pointer data-selected:[&>td]:bg-primary/[0.06]")}
+            >
+              <td className={cn(rowTd, "whitespace-nowrap")}>
+                <ResiLink s={s} />
+                <div className="mt-0.5 font-mono text-xs text-muted-foreground">
+                  {s.no_ti ?? "—"} · {s.no_job ?? "—"}
+                </div>
+              </td>
+              <td className={cn(rowTd, "min-w-48 max-w-64")}>
+                <div className="truncate font-medium" title={s.customer}>
+                  {s.customer}
+                </div>
+                <div className="truncate text-xs text-muted-foreground" title={s.alamat}>
+                  {s.alamat}
+                </div>
+              </td>
+              <td className={cn(rowTd, "text-right tabular-nums")}>{s.jumlah_koli}</td>
+              <td className={cn(rowTd, "whitespace-nowrap")}>
+                {s.driver ? (
+                  <>
+                    <div>{s.driver.nama}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {s.vendor?.nama ?? "Uniair"}
+                    </div>
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">Belum ada sopir</span>
+                )}
+              </td>
+              <td className={cn(rowTd, "whitespace-nowrap")}>
+                {s.cs?.nama || s.cs?.email || <span className="text-muted-foreground">—</span>}
+              </td>
+              <td className={cn(rowTd, "whitespace-nowrap tabular-nums")}>
+                {s.arrival_at ? (
+                  formatWib(s.arrival_at)
+                ) : aksi.canManage ? (
+                  <MarkArrivedButton shipment={s} />
+                ) : (
+                  <span className="text-muted-foreground">Belum tiba</span>
+                )}
+              </td>
+              <td className={rowTd}>
+                <div className="flex flex-col items-start gap-1">
+                  <StatusBadges s={s} />
+                </div>
+              </td>
+              <td className={cn(rowTd, "w-0 whitespace-nowrap text-right")}>
+                {aksi.canLink && s.photo_status !== "DITERIMA" && (
+                  <TautanDialog shipment={s} isAdmin={aksi.isAdmin} />
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** No resi sebagai tautan sungguhan ke `?resi=`, supaya bisa dibuka lewat keyboard atau tab baru. */
+function ResiLink({ s }: { s: ShipmentRow }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Link
+        to="/resi"
+        search={{ resi: s.no_resi }}
+        translate="no"
+        className="rounded font-mono text-xs font-semibold text-navy hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {s.no_resi}
+      </Link>
+      {s.is_sample && (
+        <span className="rounded-md bg-muted px-1.5 text-[11px] text-muted-foreground">contoh</span>
+      )}
+    </span>
   );
 }
 
@@ -282,57 +364,52 @@ function StatusBadges({ s }: { s: ShipmentRow }) {
   );
 }
 
-/** Waktu tiba; bila belum tiba, admin langsung bisa menandainya dari sel ini. */
-function ArrivalCell({ s, canManage }: { s: ShipmentRow; canManage: boolean }) {
-  if (s.arrival_at) return <>{formatWib(s.arrival_at)}</>;
-  if (canManage) return <MarkArrivedButton shipment={s} />;
-  return <span className="text-muted-foreground">Belum tiba</span>;
-}
-
-type Aksi = { canManage: boolean; canLink: boolean; isAdmin: boolean };
-
-/** Baris resi di HP: identitas dan status di atas, rincian sebagai teks abu, aksi di bawah. */
+/** Kartu resi di HP: ketuk bagian atas untuk detail, aksi tetap di bawah. */
 function ShipmentItem({ s, aksi }: { s: ShipmentRow; aksi: Aksi }) {
   const showLink = aksi.canLink && s.photo_status !== "DITERIMA";
   const showArrive = aksi.canManage && !s.arrival_at;
   return (
-    <li data-resi={s.no_resi} className="space-y-2 px-4 py-3.5">
-      <div className="flex items-center justify-between gap-3">
-        <ResiCode s={s} />
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          {s.jumlah_koli} koli
-        </span>
-      </div>
-      <div className="min-w-0">
-        <div className="truncate font-medium">{s.customer}</div>
-        <div className="truncate text-sm text-muted-foreground">{s.alamat}</div>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        <StatusBadges s={s} />
-      </div>
-      <dl className="space-y-0.5 text-xs text-muted-foreground">
-        <div>
-          <dt className="sr-only">Sopir</dt>
-          <dd>
-            {s.driver ? `${s.driver.nama} · ${s.vendor?.nama ?? "Uniair"}` : "Belum ada sopir"}
-          </dd>
+    <li data-resi={s.no_resi} className="glass rounded-2xl">
+      <Link
+        to="/resi"
+        search={{ resi: s.no_resi }}
+        className="block space-y-2 rounded-2xl px-4 pb-3 pt-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2">
+            <span translate="no" className="font-mono text-xs font-semibold text-navy">
+              {s.no_resi}
+            </span>
+            {s.is_sample && (
+              <span className="rounded-md bg-muted px-1.5 text-[11px] text-muted-foreground">
+                contoh
+              </span>
+            )}
+          </span>
+          <span className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted-foreground">
+            {s.jumlah_koli} koli
+            <ChevronRight aria-hidden className="size-4" />
+          </span>
         </div>
-        <div>
-          <dt className="sr-only">Tiba dan CS</dt>
-          <dd className="tabular-nums">
-            {s.arrival_at ? `Tiba ${formatWib(s.arrival_at)}` : "Belum tiba"} · CS:{" "}
-            {s.cs?.nama || s.cs?.email || "—"}
-          </dd>
+        <div className="min-w-0">
+          <div className="truncate font-medium">{s.customer}</div>
+          <div className="truncate text-sm text-muted-foreground">{s.alamat}</div>
         </div>
-        <div>
-          <dt className="sr-only">TI / Job</dt>
-          <dd className="font-mono">
-            {s.no_ti ?? "—"} · {s.no_job ?? "—"}
-          </dd>
+        <div className="flex flex-wrap gap-1.5">
+          <StatusBadges s={s} />
         </div>
-      </dl>
+        <p className="text-xs text-muted-foreground">
+          {s.driver ? `${s.driver.nama} · ${s.vendor?.nama ?? "Uniair"}` : "Belum ada sopir"}
+          <br />
+          <span className="tabular-nums">
+            {s.arrival_at ? `Tiba ${formatWib(s.arrival_at)}` : "Belum tiba"}
+          </span>
+          {" · CS: "}
+          {s.cs?.nama || s.cs?.email || "—"}
+        </p>
+      </Link>
       {(showLink || showArrive) && (
-        <div className="flex gap-2 pt-1">
+        <div className="flex gap-2 px-4 pb-4">
           {showLink && (
             <TautanDialog shipment={s} isAdmin={aksi.isAdmin} triggerClassName="h-11 flex-1" />
           )}
@@ -340,51 +417,5 @@ function ShipmentItem({ s, aksi }: { s: ShipmentRow; aksi: Aksi }) {
         </div>
       )}
     </li>
-  );
-}
-
-function MarkArrivedButton({ shipment, className }: { shipment: ShipmentRow; className?: string }) {
-  const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
-
-  async function confirm() {
-    setBusy(true);
-    const { error } = await supabase.rpc("mark_arrived", { _shipment_id: shipment.id });
-    setBusy(false);
-    if (error) {
-      toast.error(errorMessage(error));
-      return;
-    }
-    toast.success(`${shipment.no_resi} ditandai tiba.`);
-    await queryClient.invalidateQueries({ queryKey: ["shipments"] });
-  }
-
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          className={cn("bg-white/70", className)}
-        >
-          {busy ? <Loader2 className="animate-spin" /> : <MapPinCheck />}
-          Tandai tiba
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Tandai {shipment.no_resi} tiba?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Waktu tiba diisi dengan jam server saat ini dan tidak bisa diubah dari layar ini. Waktu
-            ini menjadi dasar batas unggah POD dan kertas asli.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Batal</AlertDialogCancel>
-          <AlertDialogAction onClick={confirm}>Tandai tiba</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }

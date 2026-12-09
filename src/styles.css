@@ -80,7 +80,7 @@
 }
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.75rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
   --card: oklch(1 0 0);
@@ -198,7 +198,7 @@
  * langkah nada plus garis 1px. Bayangan hanya untuk yang mengambang (dialog).
  */
 @utility bg-app {
-  background-color: oklch(0.97 0.006 255);
+  background-color: oklch(0.95 0.004 260);
 }
 
 /* Latar halaman masuk: navy polos agar kartu putih menjadi satu-satunya fokus. */
@@ -208,7 +208,12 @@
 
 @utility glass {
   background-color: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid oklch(0.92 0.004 260);
+}
+
+/* Sumur abu di dalam kartu putih: wadah daftar baris-kartu dan kelompok data. */
+@utility well {
+  background-color: oklch(0.965 0.003 260);
 }
 
 /* Dialog dan kartu masuk: mengambang, jadi boleh berbayang. */

@@ -91,7 +91,7 @@ function AppLayout() {
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:py-8">
         {me.roles.length === 0 ? (
-          <div className="glass rounded-xl p-6">
+          <div className="glass rounded-2xl p-6">
             <h1 className="text-lg font-semibold">Akun belum punya peran</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Hubungi admin agar akun Anda diberi peran.
@@ -110,7 +110,7 @@ function NavLink({ to, label }: { to: (typeof NAV)[number]["to"]; label: string 
   return (
     <Link
       to={to}
-      className="flex h-9 items-center whitespace-nowrap rounded-md px-3 text-sm text-navy-foreground/75 transition-colors hover:bg-white/10 hover:text-navy-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 data-[status=active]:bg-white/15 data-[status=active]:font-medium data-[status=active]:text-navy-foreground data-[status=active]:shadow-[inset_0_1px_0_oklch(1_0_0/0.15)]"
+      className="flex h-9 items-center whitespace-nowrap rounded-md px-3 text-sm text-navy-foreground/75 transition-colors not-data-[status=active]:hover:bg-white/10 not-data-[status=active]:hover:text-navy-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 data-[status=active]:bg-white data-[status=active]:font-medium data-[status=active]:text-navy"
     >
       {label}
     </Link>
