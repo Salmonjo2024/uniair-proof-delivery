@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { pesanGalatFungsi } from "@/lib/trucking";
+import { bacaGalat } from "@/lib/aksi-pod";
 
 /** Tautan bukti berumur 300 detik; dibuang sedikit lebih awal. */
 export const BUKTI_UMUR_MS = 280_000;
@@ -32,7 +32,7 @@ export function BuktiPengganti({ exceptionId }: { exceptionId: string }) {
       body: { exception_id: exceptionId },
     });
     if (error) {
-      setBukti({ url: null, galat: await pesanGalatFungsi(error), muat: false });
+      setBukti({ url: null, galat: (await bacaGalat(error)).message, muat: false });
       return;
     }
     setBukti({ url: (data as { signed_url: string }).signed_url, galat: null, muat: false });

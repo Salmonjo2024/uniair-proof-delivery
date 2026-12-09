@@ -14,20 +14,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { errorMessage, formatWib } from "@/lib/session";
+import { bacaGalat } from "@/lib/aksi-pod";
 import { invalidasiPod } from "@/lib/trucking";
-
-async function pesanGagal(error: unknown): Promise<string> {
-  if (
-    error &&
-    typeof error === "object" &&
-    "context" in error &&
-    error.context instanceof Response
-  ) {
-    const body = (await error.context.json().catch(() => null)) as { error?: string } | null;
-    if (body?.error) return body.error;
-  }
-  return errorMessage(error);
-}
 
 /** Resi yang dibutuhkan dialog: baris Data Resi (`ShipmentRow`) maupun baris antrean Trucking & POD. */
 export type TautanTarget = {
@@ -72,7 +60,7 @@ export function TautanDialog({ shipment, isAdmin }: { shipment: TautanTarget; is
     });
     setBusy(null);
     if (error) {
-      toast.error(await pesanGagal(error));
+      toast.error((await bacaGalat(error)).message);
       return;
     }
     setUrl((data as { url: string }).url);

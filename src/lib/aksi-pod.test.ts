@@ -14,6 +14,7 @@ import {
   CHECKLIST_ITEM,
   CHECKLIST_KOSONG,
   checklistKirim,
+  bacaGalat,
   GalatAksi,
   inputWib,
   izinAksi,
@@ -343,5 +344,37 @@ describe("pemanggilan pod-staf", () => {
     });
     await expect(kirimAtasNama(isian(2))).rejects.toMatchObject({ message: "Anda tidak berhak." });
     expect(invoke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("bacaGalat (satu-satunya pembaca galat Edge Function)", () => {
+  it("memakai pesan, kode, dan status dari body JSON server", async () => {
+    const e = await bacaGalat(
+      galatHttp(403, { kode: "tidak_berhak", error: "Anda tidak berhak." }),
+    );
+    expect(e).toBeInstanceOf(GalatAksi);
+    expect(e).toMatchObject({ message: "Anda tidak berhak.", kode: "tidak_berhak", status: 403 });
+  });
+
+  it("body tanpa field error: jatuh ke pesan galat asli, status tetap terbaca", async () => {
+    const e = await bacaGalat(galatHttp(500, { x: 1 }));
+    expect(e).toMatchObject({ message: "non-2xx", kode: null, status: 500 });
+  });
+
+  it("body bukan JSON: jatuh ke pesan galat asli", async () => {
+    const e = await bacaGalat({
+      context: new Response("<html>", { status: 502 }),
+      message: "gagal",
+    });
+    expect(e).toMatchObject({ message: "gagal", kode: null, status: 502 });
+  });
+
+  it("galat tanpa Response (jaringan, galat biasa): pesan galat atau pesan umum", async () => {
+    expect(await bacaGalat(new Error("Failed to fetch"))).toMatchObject({
+      message: "Failed to fetch",
+      kode: null,
+      status: null,
+    });
+    expect((await bacaGalat(undefined)).message).toBe("Terjadi kesalahan. Coba lagi.");
   });
 });

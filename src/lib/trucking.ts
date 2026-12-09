@@ -2,7 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import type { StatusTone } from "@/components/app/status-badge";
-import { errorMessage } from "@/lib/session";
+import { bacaGalat } from "@/lib/aksi-pod";
 import type { OriginalStatus, PhotoStatus } from "@/lib/shipments";
 
 type Enums = Database["public"]["Enums"];
@@ -398,20 +398,6 @@ export function gabungDetail(
   };
 }
 
-/** Galat dari Edge Function: pesan Indonesia ada di body `error`. */
-export async function pesanGalatFungsi(error: unknown): Promise<string> {
-  if (
-    error &&
-    typeof error === "object" &&
-    "context" in error &&
-    error.context instanceof Response
-  ) {
-    const body = (await error.context.json().catch(() => null)) as { error?: string } | null;
-    if (body?.error) return body.error;
-  }
-  return errorMessage(error);
-}
-
 /** Foto semua versi sebuah resi. Hanya staf internal; vendor_koordinator mendapat 403, jangan dipanggil. */
 export const fotoPodQuery = (shipmentId: string) =>
   queryOptions({
@@ -424,7 +410,7 @@ export const fotoPodQuery = (shipmentId: string) =>
       const { data, error } = await supabase.functions.invoke("pod-staf?aksi=foto", {
         body: { shipment_id: shipmentId },
       });
-      if (error) throw new Error(await pesanGalatFungsi(error));
+      if (error) throw new Error((await bacaGalat(error)).message);
       return (data as { pods: PodDetailFoto[] }).pods ?? [];
     },
   });
