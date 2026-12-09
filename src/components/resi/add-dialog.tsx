@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { supabase } from "@/integrations/supabase/client";
 import { errorMessage } from "@/lib/session";
 import { profilesQuery, vendorsQuery } from "@/lib/shipments";
@@ -33,9 +34,6 @@ const EMPTY = {
 };
 
 type Field = keyof typeof EMPTY;
-
-const selectClass =
-  "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 export function AddShipmentDialog() {
   const queryClient = useQueryClient();
@@ -123,12 +121,7 @@ export function AddShipmentDialog() {
             {text("hp_sopir", "HP sopir", { placeholder: "0812…" })}
             <div className="space-y-1.5">
               <Label htmlFor="add-vendor">Vendor</Label>
-              <select
-                id="add-vendor"
-                className={selectClass}
-                value={form.vendor}
-                onChange={set("vendor")}
-              >
+              <NativeSelect id="add-vendor" value={form.vendor} onChange={set("vendor")}>
                 <option value="">Sopir Uniair</option>
                 {vendors.data
                   ?.filter((v) => v.aktif)
@@ -137,7 +130,7 @@ export function AddShipmentDialog() {
                       {v.nama}
                     </option>
                   ))}
-              </select>
+              </NativeSelect>
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

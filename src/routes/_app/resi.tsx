@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Loader2, MapPinCheck, Search } from "lucide-react";
+import { Loader2, MapPinCheck, PackageSearch, Search } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -24,13 +24,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { PageHeader } from "@/components/app/page-header";
+import { StatusBadge } from "@/components/app/status-badge";
 import { AddShipmentDialog } from "@/components/resi/add-dialog";
 import { ImportDialog } from "@/components/resi/import-dialog";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { supabase } from "@/integrations/supabase/client";
 import { errorMessage, formatWib, hasAnyRole, meQuery } from "@/lib/session";
 import {
   ORIGINAL_STATUS_LABEL,
+  ORIGINAL_STATUS_TONE,
   PHOTO_STATUS_LABEL,
+  PHOTO_STATUS_TONE,
   shipmentsQuery,
   type ShipmentRow,
 } from "@/lib/shipments";
@@ -45,48 +50,100 @@ export const Route = createFileRoute("/_app/resi")({
   component: ResiPage,
 });
 
+type Filter = "semua" | "belum_tiba" | "belum_unggah" | "menunggu" | "ditolak";
+
+const FILTERS: { key: Filter; label: string; test: (s: ShipmentRow) => boolean }[] = [
+  { key: "semua", label: "Semua", test: () => true },
+  { key: "belum_tiba", label: "Belum tiba", test: (s) => !s.arrival_at },
+  {
+    key: "belum_unggah",
+    label: "Belum diunggah",
+    test: (s) => !!s.arrival_at && s.photo_status === "BELUM_DIUNGGAH",
+  },
+  {
+    key: "menunggu",
+    label: "Menunggu verifikasi",
+    test: (s) => s.photo_status === "MENUNGGU_VERIFIKASI",
+  },
+  { key: "ditolak", label: "Ditolak", test: (s) => s.photo_status === "DITOLAK" },
+];
+
 function ResiPage() {
   const { data: me } = useQuery(meQuery());
   const shipments = useQuery(shipmentsQuery());
+  const isMobile = useIsMobile();
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("semua");
   const canManage = hasAnyRole(me, ["admin", "admin_trucking"]);
 
+  const all = useMemo(() => shipments.data ?? [], [shipments.data]);
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(FILTERS.map((f) => [f.key, all.filter(f.test).length])) as Record<
+        Filter,
+        number
+      >,
+    [all],
+  );
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return shipments.data ?? [];
-    return (shipments.data ?? []).filter((s) =>
-      [s.no_resi, s.no_ti, s.no_job, s.customer, s.driver?.nama, s.vendor?.nama]
-        .filter(Boolean)
-        .some((v) => v!.toLowerCase().includes(needle)),
+    const test = FILTERS.find((f) => f.key === filter)!.test;
+    return all.filter(
+      (s) =>
+        test(s) &&
+        (!needle ||
+          [s.no_resi, s.no_ti, s.no_job, s.customer, s.driver?.nama, s.vendor?.nama]
+            .filter(Boolean)
+            .some((v) => v!.toLowerCase().includes(needle))),
     );
-  }, [shipments.data, q]);
+  }, [all, q, filter]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Data Resi</h1>
-          <p className="text-sm text-muted-foreground">
-            {shipments.data ? `${shipments.data.length} resi yang dapat Anda lihat` : "Memuat…"}
-          </p>
-        </div>
-        {canManage && (
-          <div className="flex flex-wrap gap-2">
-            <AddShipmentDialog />
-            <ImportDialog />
-          </div>
-        )}
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Data Resi"
+        description={shipments.data ? `${all.length} resi yang dapat Anda lihat` : "Memuat…"}
+        actions={
+          canManage && (
+            <>
+              <AddShipmentDialog />
+              <ImportDialog />
+            </>
+          )
+        }
+      />
 
-      <div className="relative max-w-sm">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          aria-label="Cari resi"
-          placeholder="Cari no resi, job, customer, sopir…"
-          className="pl-9"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full lg:max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label="Cari resi"
+            placeholder="Cari no resi, job, customer, sopir…"
+            className="glass h-10 pl-9"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </div>
+        <div
+          role="group"
+          aria-label="Saring status"
+          className="glass flex gap-1 overflow-x-auto rounded-xl p-1"
+        >
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              aria-pressed={filter === f.key}
+              onClick={() => setFilter(f.key)}
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-white/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-navy aria-pressed:text-navy-foreground aria-pressed:shadow-sm"
+            >
+              {f.label}
+              <span className="rounded-full bg-black/5 px-1.5 text-xs tabular-nums [[aria-pressed=true]_&]:bg-white/20">
+                {counts[f.key]}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {shipments.error && (
@@ -95,97 +152,178 @@ function ResiPage() {
         </p>
       )}
 
-      <div className="overflow-x-auto rounded-lg border bg-background">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>No resi</TableHead>
-              <TableHead>TI / Job</TableHead>
-              <TableHead>Customer</TableHead>
-              <TableHead className="text-right">Koli</TableHead>
-              <TableHead>Sopir</TableHead>
-              <TableHead>CS</TableHead>
-              <TableHead>Tiba</TableHead>
-              <TableHead>Foto POD</TableHead>
-              <TableHead>Kertas asli</TableHead>
-              {canManage && <TableHead className="w-32">Aksi</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shipments.isLoading && (
-              <TableRow>
-                <TableCell colSpan={10} className="py-10 text-center text-muted-foreground">
-                  <Loader2 className="mx-auto animate-spin" aria-label="Memuat" />
-                </TableCell>
-              </TableRow>
-            )}
-            {!shipments.isLoading && rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={10} className="py-10 text-center text-muted-foreground">
-                  {q ? "Tidak ada resi yang cocok." : "Belum ada resi."}
-                </TableCell>
-              </TableRow>
-            )}
-            {rows.map((s) => (
-              <TableRow key={s.id} data-resi={s.no_resi}>
-                <TableCell className="whitespace-nowrap font-mono text-xs font-medium">
-                  {s.no_resi}
-                  {s.is_sample && (
-                    <span className="ml-2 rounded bg-muted px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground">
-                      contoh
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell className="text-xs">
-                  <div>{s.no_ti ?? "—"}</div>
-                  <div className="text-muted-foreground">{s.no_job ?? "—"}</div>
-                </TableCell>
-                <TableCell>
-                  <div className="font-medium">{s.customer}</div>
-                  <div className="max-w-xs truncate text-xs text-muted-foreground" title={s.alamat}>
-                    {s.alamat}
-                  </div>
-                </TableCell>
-                <TableCell className="text-right">{s.jumlah_koli}</TableCell>
-                <TableCell className="text-sm">
-                  {s.driver ? (
-                    <>
-                      <div>{s.driver.nama}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {s.vendor?.nama ?? "Uniair"}
+      {shipments.isLoading ? (
+        <div className="glass grid place-items-center rounded-xl py-16 text-muted-foreground">
+          <Loader2 className="animate-spin" aria-label="Memuat" />
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="glass rounded-xl px-6 py-14 text-center">
+          <PackageSearch aria-hidden className="mx-auto size-8 text-muted-foreground/70" />
+          <p className="mt-3 text-sm text-muted-foreground">
+            {q || filter !== "semua" ? "Tidak ada resi yang cocok." : "Belum ada resi."}
+          </p>
+        </div>
+      ) : isMobile ? (
+        <ul className="space-y-3">
+          {rows.map((s) => (
+            <ShipmentCard key={s.id} s={s} canManage={canManage} />
+          ))}
+        </ul>
+      ) : (
+        <div className="glass overflow-hidden rounded-xl">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader className="bg-white/50">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>No resi</TableHead>
+                  <TableHead>TI / Job</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead className="text-right">Koli</TableHead>
+                  <TableHead>Sopir</TableHead>
+                  <TableHead>CS</TableHead>
+                  <TableHead>Tiba</TableHead>
+                  <TableHead>Status</TableHead>
+                  {canManage && <TableHead className="text-right">Aksi</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((s) => (
+                  <TableRow key={s.id} data-resi={s.no_resi} className="hover:bg-white/60">
+                    <TableCell className="whitespace-nowrap">
+                      <ResiCode s={s} />
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap font-mono text-xs">
+                      <div>{s.no_ti ?? "—"}</div>
+                      <div className="text-muted-foreground">{s.no_job ?? "—"}</div>
+                    </TableCell>
+                    <TableCell className="min-w-48 max-w-64">
+                      <div className="truncate font-medium" title={s.customer}>
+                        {s.customer}
                       </div>
-                    </>
-                  ) : (
-                    <span className="text-muted-foreground">Belum ada sopir</span>
-                  )}
-                </TableCell>
-                <TableCell className="text-sm">
-                  {s.cs?.nama || s.cs?.email || <span className="text-muted-foreground">—</span>}
-                </TableCell>
-                <TableCell className="text-sm">
-                  {s.arrival_at ? (
-                    formatWib(s.arrival_at)
-                  ) : (
-                    <span className="text-muted-foreground">Belum tiba</span>
-                  )}
-                </TableCell>
-                <TableCell className="text-sm">{PHOTO_STATUS_LABEL[s.photo_status]}</TableCell>
-                <TableCell className="text-sm">
-                  {ORIGINAL_STATUS_LABEL[s.original_status]}
-                </TableCell>
-                {canManage && (
-                  <TableCell>{!s.arrival_at && <MarkArrivedButton shipment={s} />}</TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+                      <div className="truncate text-xs text-muted-foreground" title={s.alamat}>
+                        {s.alamat}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{s.jumlah_koli}</TableCell>
+                    <TableCell className="whitespace-nowrap text-sm">
+                      <DriverText s={s} />
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-sm">
+                      {s.cs?.nama || s.cs?.email || (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-sm tabular-nums">
+                      <ArrivalText s={s} />
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-col items-start gap-1">
+                        <StatusBadge tone={PHOTO_STATUS_TONE[s.photo_status]}>
+                          Foto: {PHOTO_STATUS_LABEL[s.photo_status]}
+                        </StatusBadge>
+                        <StatusBadge tone={ORIGINAL_STATUS_TONE[s.original_status]}>
+                          {ORIGINAL_STATUS_LABEL[s.original_status]}
+                        </StatusBadge>
+                      </div>
+                    </TableCell>
+                    {canManage && (
+                      <TableCell className="text-right">
+                        {!s.arrival_at && <MarkArrivedButton shipment={s} />}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function MarkArrivedButton({ shipment }: { shipment: ShipmentRow }) {
+function ResiCode({ s }: { s: ShipmentRow }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="font-mono text-xs font-semibold text-navy">{s.no_resi}</span>
+      {s.is_sample && (
+        <span className="rounded-full border border-border bg-muted/80 px-1.5 text-[11px] text-muted-foreground">
+          contoh
+        </span>
+      )}
+    </span>
+  );
+}
+
+function DriverText({ s }: { s: ShipmentRow }) {
+  if (!s.driver) return <span className="text-muted-foreground">Belum ada sopir</span>;
+  return (
+    <>
+      <div>{s.driver.nama}</div>
+      <div className="text-xs text-muted-foreground">{s.vendor?.nama ?? "Uniair"}</div>
+    </>
+  );
+}
+
+function ArrivalText({ s }: { s: ShipmentRow }) {
+  return s.arrival_at ? (
+    <>{formatWib(s.arrival_at)}</>
+  ) : (
+    <StatusBadge tone="neutral">Belum tiba</StatusBadge>
+  );
+}
+
+function ShipmentCard({ s, canManage }: { s: ShipmentRow; canManage: boolean }) {
+  return (
+    <li data-resi={s.no_resi} className="glass space-y-3 rounded-xl p-4">
+      <div className="flex items-start justify-between gap-3">
+        <ResiCode s={s} />
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          {s.jumlah_koli} koli
+        </span>
+      </div>
+      <div className="min-w-0">
+        <div className="font-medium">{s.customer}</div>
+        <div className="text-sm text-muted-foreground">{s.alamat}</div>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        <StatusBadge tone={PHOTO_STATUS_TONE[s.photo_status]}>
+          Foto: {PHOTO_STATUS_LABEL[s.photo_status]}
+        </StatusBadge>
+        <StatusBadge tone={ORIGINAL_STATUS_TONE[s.original_status]}>
+          {ORIGINAL_STATUS_LABEL[s.original_status]}
+        </StatusBadge>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+        <div>
+          <dt className="text-xs text-muted-foreground">Sopir</dt>
+          <dd>
+            <DriverText s={s} />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Tiba</dt>
+          <dd className="tabular-nums">
+            <ArrivalText s={s} />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">TI / Job</dt>
+          <dd className="font-mono text-xs">
+            {s.no_ti ?? "—"} / {s.no_job ?? "—"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">CS</dt>
+          <dd>{s.cs?.nama || s.cs?.email || "—"}</dd>
+        </div>
+      </dl>
+      {canManage && !s.arrival_at && <MarkArrivedButton shipment={s} block />}
+    </li>
+  );
+}
+
+function MarkArrivedButton({ shipment, block }: { shipment: ShipmentRow; block?: boolean }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
 
@@ -204,8 +342,13 @@ function MarkArrivedButton({ shipment }: { shipment: ShipmentRow }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button size="sm" variant="outline" disabled={busy}>
-          <MapPinCheck />
+        <Button
+          size={block ? "default" : "sm"}
+          variant="outline"
+          disabled={busy}
+          className={block ? "h-11 w-full bg-white/70" : "bg-white/70"}
+        >
+          {busy ? <Loader2 className="animate-spin" /> : <MapPinCheck />}
           Tandai tiba
         </Button>
       </AlertDialogTrigger>

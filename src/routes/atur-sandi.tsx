@@ -2,8 +2,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { AUTH_CARD, AuthShell, PasswordInput } from "@/components/app/auth-shell";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -49,63 +49,53 @@ function AturSandiPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-muted/40">
-      <header className="bg-navy px-6 py-4 text-navy-foreground">
-        <span className="text-lg font-semibold">Uniair POD</span>
-      </header>
-      <main className="flex flex-1 items-center justify-center px-4 py-10">
-        {hasSession === null ? (
-          <Loader2 className="animate-spin text-muted-foreground" aria-label="Memuat" />
-        ) : !hasSession ? (
-          <div className="max-w-sm rounded-lg border bg-background p-6 text-center shadow-sm">
-            <h1 className="text-lg font-semibold">Tautan tidak valid</h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Tautan undangan sudah dipakai atau kedaluwarsa. Minta admin mengirim undangan baru.
-            </p>
+    <AuthShell>
+      {hasSession === null ? (
+        <Loader2 className="animate-spin text-navy-foreground/80" aria-label="Memuat" />
+      ) : !hasSession ? (
+        <div className={`${AUTH_CARD} text-center`}>
+          <h1 className="text-lg font-semibold">Tautan tidak valid</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Tautan undangan sudah dipakai atau kedaluwarsa. Minta admin mengirim undangan baru.
+          </p>
+        </div>
+      ) : (
+        <form onSubmit={submit} className={AUTH_CARD}>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-navy">Buat kata sandi</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Minimal {MIN_LENGTH} karakter.</p>
           </div>
-        ) : (
-          <form
-            onSubmit={submit}
-            className="w-full max-w-sm space-y-5 rounded-lg border bg-background p-6 shadow-sm"
-          >
-            <div>
-              <h1 className="text-xl font-semibold">Buat kata sandi</h1>
-              <p className="mt-1 text-sm text-muted-foreground">Minimal {MIN_LENGTH} karakter.</p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Kata sandi baru</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="confirm">Ulangi kata sandi</Label>
-              <Input
-                id="confirm"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-              />
-            </div>
-            {error && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading && <Loader2 className="animate-spin" />}
-              Simpan kata sandi
-            </Button>
-          </form>
-        )}
-      </main>
-    </div>
+          <div className="space-y-2">
+            <Label htmlFor="password">Kata sandi baru</Label>
+            <PasswordInput
+              id="password"
+              autoComplete="new-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="confirm">Ulangi kata sandi</Label>
+            <PasswordInput
+              id="confirm"
+              autoComplete="new-password"
+              required
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+          </div>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <Button type="submit" className="h-10 w-full" disabled={loading}>
+            {loading && <Loader2 className="animate-spin" />}
+            Simpan kata sandi
+          </Button>
+        </form>
+      )}
+    </AuthShell>
   );
 }

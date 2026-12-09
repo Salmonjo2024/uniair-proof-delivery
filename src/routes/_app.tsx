@@ -2,6 +2,7 @@ import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { LogOut } from "lucide-react";
+import { BrandMark } from "@/components/app/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -41,45 +42,56 @@ function AppLayout() {
 
   if (!me) return null;
 
+  const nav = NAV.filter((n) => !n.roles || hasAnyRole(me, n.roles));
+  const roleText = me.roles.map((r) => ROLE_LABEL[r]).join(", ") || "Tanpa peran";
+
   return (
-    <div className="flex min-h-screen flex-col bg-muted/30">
-      <header className="bg-navy text-navy-foreground">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <span className="text-lg font-semibold">Uniair POD</span>
-          <nav className="flex gap-1" aria-label="Menu utama">
-            {NAV.filter((n) => !n.roles || hasAnyRole(me, n.roles)).map((n) => (
-              <Link
-                key={n.to}
-                to={n.to}
-                className="rounded-md px-3 py-1.5 text-sm text-navy-foreground/80 hover:bg-white/10 hover:text-navy-foreground"
-                activeProps={{ className: "bg-white/15 text-navy-foreground" }}
-              >
-                {n.label}
-              </Link>
+    <div className="bg-app flex min-h-screen flex-col">
+      <header className="glass-nav sticky top-0 z-40 text-navy-foreground">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
+          <BrandMark />
+          <nav className="hidden gap-1 md:flex" aria-label="Menu utama">
+            {nav.map((n) => (
+              <NavLink key={n.to} to={n.to} label={n.label} />
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
-            <span className="hidden text-right sm:block">
+            <span className="hidden text-right leading-tight sm:block">
               <span className="block font-medium">{me.nama || me.email}</span>
-              <span className="block text-xs text-navy-foreground/70">
-                {me.roles.map((r) => ROLE_LABEL[r]).join(", ") || "Tanpa peran"}
-              </span>
+              <span className="block text-xs text-navy-foreground/70">{roleText}</span>
+            </span>
+            <span
+              aria-hidden
+              className="grid size-8 place-items-center rounded-full border border-white/20 bg-white/10 text-xs font-semibold sm:hidden"
+            >
+              {initials(me.nama || me.email)}
             </span>
             <Button
               variant="ghost"
               size="sm"
-              className="text-navy-foreground hover:bg-white/10 hover:text-navy-foreground"
+              className="h-9 text-navy-foreground hover:bg-white/10 hover:text-navy-foreground"
               onClick={() => supabase.auth.signOut()}
+              aria-label="Keluar"
             >
               <LogOut />
-              Keluar
+              <span className="hidden sm:inline">Keluar</span>
             </Button>
           </div>
         </div>
+        {nav.length > 1 && (
+          <nav
+            className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2 md:hidden"
+            aria-label="Menu utama"
+          >
+            {nav.map((n) => (
+              <NavLink key={n.to} to={n.to} label={n.label} />
+            ))}
+          </nav>
+        )}
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:py-8">
         {me.roles.length === 0 ? (
-          <div className="rounded-lg border bg-background p-6">
+          <div className="glass rounded-xl p-6">
             <h1 className="text-lg font-semibold">Akun belum punya peran</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Hubungi admin agar akun Anda diberi peran.
@@ -92,4 +104,24 @@ function AppLayout() {
       <Toaster richColors position="top-right" />
     </div>
   );
+}
+
+function NavLink({ to, label }: { to: (typeof NAV)[number]["to"]; label: string }) {
+  return (
+    <Link
+      to={to}
+      className="flex h-9 items-center whitespace-nowrap rounded-md px-3 text-sm text-navy-foreground/75 transition-colors hover:bg-white/10 hover:text-navy-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 data-[status=active]:bg-white/15 data-[status=active]:font-medium data-[status=active]:text-navy-foreground data-[status=active]:shadow-[inset_0_1px_0_oklch(1_0_0/0.15)]"
+    >
+      {label}
+    </Link>
+  );
+}
+
+function initials(name: string) {
+  return name
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
 }
