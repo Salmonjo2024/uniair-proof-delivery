@@ -950,6 +950,10 @@ export type Database = {
         Args: { _arrival_at?: string; _shipment_id: string }
         Returns: string
       }
+      pod_staf_izin: {
+        Args: { _aksi: string; _kiriman?: string; _shipment_id: string }
+        Returns: undefined
+      }
       putuskan_pengecualian_cap: {
         Args: { _catatan: string; _exception_id: string; _setuju: boolean }
         Returns: undefined
@@ -995,6 +999,19 @@ export type Database = {
       }
       sopir_sesi: { Args: { _session_hash: string }; Returns: Json }
       sopir_status: { Args: { _session_hash: string }; Returns: Json }
+      staf_kirim_pod: {
+        Args: {
+          _alasan_tanpa_cap: string
+          _cap_tidak_tersedia: boolean
+          _catatan: string
+          _client_submission_id: string
+          _halaman: Json
+          _lokasi: Json
+          _nama_penerima: string
+          _shipment_id: string
+        }
+        Returns: Json
+      }
       tandai_asli_diterima: {
         Args: {
           _cocok_dengan_foto: boolean
