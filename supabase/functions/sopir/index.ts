@@ -13,6 +13,7 @@ import {
   PESAN_POD,
   UUID_RE,
 } from "../_shared/pod.ts";
+import { kirimSegera } from "../_shared/pesan.ts";
 import { acak, bacaToken, hashOtp, kodeOtp, sha256 } from "../_shared/tautan.ts";
 
 const EXTRA_HEADERS = ["x-sesi", "x-kiriman", "x-halaman"];
@@ -86,9 +87,13 @@ const kirimOtp: Handler = async (req, origin, ip) => {
       })
     : null;
   if (!t || !info) return json(TAUTAN_TIDAK_BERLAKU, 404, origin, EXTRA_HEADERS);
-  // Adapter WhatsApp/SMS dibuat di Tahap 4. Sampai saat itu OTP hanya untuk data contoh
-  // dan ditulis ke messages_outbox (simulasi), yang hanya bisa dibaca admin.
-  if (!info.is_sample) return gagal("pengiriman_belum_tersedia", 503, origin);
+  // Saluran menurut mode pesan: simulasi hanya untuk resi contoh (mode simulasi), whatsapp hanya
+  // untuk resi bukan contoh (mode langsung). Selain itu (resi bukan contoh pada mode simulasi, resi
+  // contoh pada mode langsung, atau mode ditahan) kode tidak bisa dikirim.
+  const saluran = await rpc<"simulasi" | "whatsapp" | null>("saluran_pesan", {
+    _is_sample: info.is_sample,
+  });
+  if (!saluran) return gagal("pengiriman_belum_tersedia", 503, origin);
 
   const kode = kodeOtp();
   const hasil = await rpc<{
@@ -109,17 +114,22 @@ const kirimOtp: Handler = async (req, origin, ip) => {
     }
     return gagal(hasil.kode!, 429, origin);
   }
-  const { error } = await db.from("messages_outbox").insert({
-    shipment_id: hasil.shipment_id,
-    penerima: hasil.hp,
-    saluran: "simulasi",
-    templat: "otp",
-    isi: `[SIMULASI] Kode Uniair POD untuk resi ${hasil.no_resi}: ${kode}. Berlaku 5 menit. Jangan bagikan kode ini.`,
-    status: "terkirim",
-    sent_at: new Date().toISOString(),
-    idempotency_key: `otp:${hasil.challenge_id}`,
+  // Lewat lapisan pesan: dicatat di messages_outbox (hanya bisa dibaca admin) lalu dikirim adapter.
+  const isi = await rpc<string>("isi_templat_pesan", {
+    _kode: "otp",
+    _vars: { no_resi: hasil.no_resi, kode },
+    _simulasi: saluran === "simulasi",
   });
-  if (error) throw new Error(`messages_outbox: ${error.message}`);
+  const terkirim = await kirimSegera(db, {
+    shipment_id: hasil.shipment_id!,
+    penerima: hasil.hp!,
+    saluran,
+    templat: "otp",
+    isi,
+    idempotency_key: `otp:${hasil.challenge_id}`,
+    is_sample: info.is_sample,
+  });
+  if (!terkirim) return gagal("pengiriman_belum_tersedia", 503, origin);
   return ok({ ok: true, tujuan: samarkanHp(info.hp), berlaku_detik: 300 }, origin);
 };
 

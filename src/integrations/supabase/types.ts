@@ -290,6 +290,22 @@ export type Database = {
           },
         ]
       }
+      penjadwal_kecuali_uji: {
+        Row: {
+          awalan: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          awalan: string
+          created_at?: string
+        }
+        Update: {
+          awalan?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       pod_files: {
         Row: {
           created_at: string
@@ -999,9 +1015,47 @@ export type Database = {
         Args: { _arrival_at?: string; _shipment_id: string }
         Returns: string
       }
+      pengirim_ambil: {
+        Args: { _batas?: number }
+        Returns: {
+          id: string
+          idempotency_key: string
+          is_sample: boolean
+          isi: string
+          mode: string
+          penerima: string
+          saluran: Database["public"]["Enums"]["message_channel"]
+          shipment_id: string
+          templat: string
+          upaya: number
+        }[]
+      }
+      pengirim_cadangan_sms: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      pengirim_tandai: {
+        Args: {
+          _error?: string
+          _id: string
+          _ok: boolean
+          _ulang_detik?: number
+        }
+        Returns: undefined
+      }
       penjadwal_antre_tautan: {
         Args: { _driver_id: string; _shipment_id: string; _tautan: string }
         Returns: Json
+      }
+      penjadwal_jadwal: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          active: boolean
+          command: string
+          jobname: string
+          rahasia_ada: boolean
+          schedule: string
+        }[]
       }
       penjadwal_terbitkan_tautan: {
         Args: { _driver_id: string; _shipment_id: string }

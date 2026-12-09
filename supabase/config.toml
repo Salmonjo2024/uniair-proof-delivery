@@ -27,3 +27,7 @@ enabled = false
 [functions.sopir]
 # Halaman sopir publik: tanpa JWT. Akses diperiksa lewat token tautan, OTP, dan sesi sopir.
 verify_jwt = false
+
+[functions.penjadwal]
+# Dipanggil pg_cron (job uniair-penjadwal) tanpa JWT; rahasia PENJADWAL_SECRET diperiksa di fungsi.
+verify_jwt = false
