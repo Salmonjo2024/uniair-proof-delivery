@@ -49,7 +49,8 @@ async function sampleResi(c: Client): Promise<string[]> {
     .eq("is_sample", true)
     .order("no_resi");
   if (error) throw error;
-  return data.map((r) => r.no_resi).filter((r) => /^RS-CONTOH-\d{3}$/.test(r));
+  // Hanya set seed RS-CONTOH-001..008: resi contoh lain (dibuat manual di DB bersama) tidak dihitung.
+  return data.map((r) => r.no_resi).filter((r) => /^RS-CONTOH-00[1-8]$/.test(r));
 }
 
 beforeAll(async () => {

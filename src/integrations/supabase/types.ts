@@ -1008,7 +1008,12 @@ export type Database = {
         Returns: Json
       }
       penjadwal_tick: {
-        Args: { _hanya?: string[]; _now?: string }
+        Args: {
+          _hanya?: string[]
+          _langsung_sejak?: string
+          _mode?: string
+          _now?: string
+        }
         Returns: Json
       }
       pod_staf_izin: {

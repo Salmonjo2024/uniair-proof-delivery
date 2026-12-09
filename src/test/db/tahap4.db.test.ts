@@ -29,7 +29,9 @@ const PREFIX = `RS-CONTOH-UJI-T4-${STAMP}-`;
 const HP_KOORDINATOR = "+628000000095";
 // Senin 30-11-2026: hari libur uji, dibuat lewat tambah_hari_libur dan dihapus di akhir.
 const LIBUR = "2026-11-30";
-const SETTING_DIUBAH = ["mode_pesan", "penyedia_siap", "remind_upload_hours"];
+// Setting global mode_pesan/penyedia_siap tidak pernah diubah uji ini: mode langsung diuji lewat
+// penimpaan _mode khusus uji pada penjadwal_tick (hanya berlaku dengan _hanya).
+const SETTING_DIUBAH = ["remind_upload_hours"];
 const TEMPLAT_DIUBAH = ["ingat_unggah"];
 
 const ids: Record<string, string> = {};
@@ -58,16 +60,21 @@ type Tautan = {
 };
 type Hasil = {
   mode_pesan: string;
+  uji: boolean;
   pesan: Record<string, number>;
   tugas: Record<string, number>;
   tugas_ditutup: number;
   kirim_tautan: Tautan[];
 };
 
-async function tick(now: string | undefined, keys: string[]): Promise<Hasil> {
+type Uji = { mode: "simulasi" | "langsung" | "ditahan"; sejak?: string };
+
+async function tick(now: string | undefined, keys: string[], uji?: Uji): Promise<Hasil> {
   const { data, error } = await service.rpc("penjadwal_tick", {
     ...(now ? { _now: now } : {}),
     _hanya: keys.map((k) => ids[k]!),
+    ...(uji ? { _mode: uji.mode } : {}),
+    ...(uji?.sejak ? { _langsung_sejak: uji.sejak } : {}),
   });
   if (error) throw error;
   return data as unknown as Hasil;
@@ -77,9 +84,9 @@ const total = (h: Hasil) =>
   [...Object.values(h.pesan), ...Object.values(h.tugas)].reduce((a, b) => a + b, 0);
 
 // Dua putaran pada waktu yang sama: putaran kedua tidak boleh membuat apa pun.
-async function langkah(now: string | undefined, keys: string[]): Promise<Hasil> {
-  const pertama = await tick(now, keys);
-  const kedua = await tick(now, keys);
+async function langkah(now: string | undefined, keys: string[], uji?: Uji): Promise<Hasil> {
+  const pertama = await tick(now, keys, uji);
+  const kedua = await tick(now, keys, uji);
   expect(total(kedua)).toBe(0);
   return pertama;
 }
@@ -241,6 +248,13 @@ beforeAll(async () => {
     buatResi("tautanstaf", { no_ti: "TI-UJI-T4" }),
     buatResi("lgsContoh", { no_ti: "TI-UJI-T4", arrival_at: jamLalu(3) }),
     buatResi("lgsAsli", { no_ti: "TI-UJI-T4", arrival_at: jamLalu(3), is_sample: false }),
+    buatResi("lgsLama", {
+      no_ti: "TI-UJI-T4",
+      arrival_at: jamLalu(24 * 10),
+      is_sample: false,
+      driver_id: drvVendor,
+      vendor_id: vendorSatuId,
+    }),
   ]);
 });
 
@@ -498,15 +512,40 @@ describe("pesan unggah_ulang per penolakan", () => {
 });
 
 describe("arrival yang dikoreksi", () => {
-  it("dihitung ulang dari arrival baru, tidak memicu sebelum waktunya", async () => {
+  it("dihitung ulang dari arrival baru; tugas dari arrival lama tertutup otomatis", async () => {
     const a1 = wib("2026-12-07T09:00:00");
-    expect((await langkah(tambahJam(a1, 3), ["koreksi"])).pesan["ingat_unggah"]).toBe(1);
-    const a2 = tambahJam(a1, 24);
+    const h0 = await langkah(tambahJam(a1, 49), ["koreksi"]);
+    expect(h0.pesan["ingat_unggah"]).toBe(1);
+    expect(h0.tugas).toMatchObject({ cs_24j: 1, eskalasi_48j: 2 });
+    expect(await tugas(["koreksi"], "terbuka")).toEqual(
+      [
+        `koreksi|cs_24j|${csA.id}`,
+        "koreksi|eskalasi_48j|peran:admin_trucking",
+        "koreksi|eskalasi_48j|peran:supervisor_cs",
+      ].sort(),
+    );
+
+    // Arrival ternyata 30 jam lebih lambat: pada jam yang sama baru 19 jam sejak arrival baru.
+    const a2 = tambahJam(a1, 30);
     await service.from("shipments").update({ arrival_at: a2 }).eq("id", ids["koreksi"]!);
+    expect(await tugas(["koreksi"], "terbuka")).toEqual([]); // ditutup trigger
+    const { data: tertutup } = await service
+      .from("tasks")
+      .select("closed_at")
+      .eq("shipment_id", ids["koreksi"]!);
+    expect(tertutup!.every((t) => t.closed_at !== null)).toBe(true);
+
     const h1 = await langkah(tambahJam(a2, 1), ["koreksi"]);
     expect(total(h1)).toBe(0);
     expect(h1.kirim_tautan).toEqual([]); // tanpa no_ti tidak ada permintaan tautan
-    expect((await langkah(tambahJam(a2, 3), ["koreksi"])).pesan["ingat_unggah"]).toBe(1);
+    const h2 = await langkah(tambahJam(a2, 19), ["koreksi"]);
+    expect(total(h2)).toBe(1);
+    expect(h2.pesan["ingat_unggah"]).toBe(1);
+    expect(await tugas(["koreksi"], "terbuka")).toEqual([]);
+    const h3 = await langkah(tambahJam(a2, 25), ["koreksi"]);
+    expect(h3.tugas["cs_24j"]).toBe(1);
+    expect(total(h3)).toBe(1);
+    expect(await tugas(["koreksi"], "terbuka")).toEqual([`koreksi|cs_24j|${csA.id}`]);
     expect(await pesan(["koreksi"])).toHaveLength(2);
   });
 });
@@ -605,47 +644,93 @@ describe("tautan otomatis untuk penjadwal", () => {
 });
 
 describe("mode pesan langsung", () => {
-  it("ditolak selama penyedia belum siap; bila siap hanya resi bukan contoh yang dikirimi", async () => {
-    try {
-      await service.from("settings").update({ value: false }).eq("key", "penyedia_siap");
-      const { error } = await admin.client.rpc("ubah_pengaturan", {
-        _key: "mode_pesan",
-        _value: "langsung",
-      });
-      expect(error?.code).toBe("22023");
-      expect(error?.message).toContain("penyedia");
+  it("ubah_pengaturan menolak langsung selama penyedia belum siap; setting server tidak bisa diubah", async () => {
+    const { data: st } = await service
+      .from("settings")
+      .select("key, value")
+      .in("key", ["mode_pesan", "penyedia_siap", "pesan_langsung_sejak"]);
+    const nilai = Object.fromEntries(st!.map((x) => [x.key, x.value]));
+    expect(nilai).toEqual({
+      mode_pesan: "simulasi",
+      penyedia_siap: false,
+      pesan_langsung_sejak: null,
+    });
 
-      await service.from("settings").update({ value: true }).eq("key", "penyedia_siap");
-      const { error: e2 } = await admin.client.rpc("ubah_pengaturan", {
-        _key: "mode_pesan",
-        _value: "langsung",
+    const { error } = await admin.client.rpc("ubah_pengaturan", {
+      _key: "mode_pesan",
+      _value: "langsung",
+    });
+    expect(error?.code).toBe("22023");
+    expect(error?.message).toContain("penyedia");
+    for (const key of ["penyedia_siap", "pesan_langsung_sejak"]) {
+      const { error: e } = await admin.client.rpc("ubah_pengaturan", {
+        _key: key,
+        _value: key === "penyedia_siap" ? true : new Date().toISOString(),
       });
-      expect(e2).toBeNull();
-      const h = await langkah(undefined, ["lgsContoh", "lgsAsli"]);
-      expect(h.mode_pesan).toBe("langsung");
-      expect(h.pesan["ingat_unggah"]).toBe(1);
-      expect(await pesan(["lgsContoh", "lgsAsli"])).toEqual([
-        "lgsAsli|ingat_unggah|whatsapp|+628000000001",
-      ]);
-      expect(h.kirim_tautan.map((k) => [namaDari(k.shipment_id), k.saluran])).toEqual([
-        ["lgsAsli", "whatsapp"],
-      ]);
-      const { data: isi } = await service
-        .from("messages_outbox")
-        .select("isi")
-        .eq("shipment_id", ids["lgsAsli"]!)
-        .single();
-      expect(isi!.isi.startsWith("[SIMULASI]")).toBe(false);
-
-      // Penyedia dimatikan lagi saat mode langsung: pesan ditahan, tidak ada yang diantre.
-      await service.from("settings").update({ value: false }).eq("key", "penyedia_siap");
-      const h2 = await tick(undefined, ["lgsContoh", "lgsAsli"]);
-      expect(h2.mode_pesan).toBe("ditahan");
-      expect(h2.kirim_tautan).toEqual([]);
-    } finally {
-      await service.from("settings").update({ value: "simulasi" }).eq("key", "mode_pesan");
-      await service.from("settings").update({ value: false }).eq("key", "penyedia_siap");
+      expect(e?.code, key).toBe("42501");
     }
+  });
+
+  it("penimpaan mode uji hanya diterima dengan _hanya dan tidak mengubah setting global", async () => {
+    const { error } = await service.rpc("penjadwal_tick", { _mode: "langsung" });
+    expect(error?.code).toBe("22023");
+    const { error: e2 } = await service.rpc("penjadwal_tick", {
+      _hanya: [ids["lgsAsli"]!],
+      _mode: "lain",
+    });
+    expect(e2?.code).toBe("22023");
+    // langsung tanpa waktu aktif (setting global kosong) dianggap ditahan.
+    const h = await tick(undefined, ["lgsContoh", "lgsAsli"], { mode: "langsung" });
+    expect(h).toMatchObject({ mode_pesan: "ditahan", uji: true, kirim_tautan: [] });
+    expect(total(h)).toBe(0);
+  });
+
+  it("langsung: hanya resi bukan contoh; kejadian sebelum mode aktif tidak diantre", async () => {
+    // Aktif sekarang: ingat_unggah lgsAsli jatuh tempo 1 jam lalu, jadi tidak diantre.
+    const sekarang = { mode: "langsung", sejak: new Date().toISOString() } as const;
+    const h0 = await langkah(undefined, ["lgsContoh", "lgsAsli"], sekarang);
+    expect(h0.mode_pesan).toBe("langsung");
+    expect(total(h0)).toBe(0);
+    expect(await pesan(["lgsContoh", "lgsAsli"])).toEqual([]);
+
+    // Aktif sejak 10 jam lalu: ingat_unggah lgsAsli diantre lewat whatsapp, resi contoh tidak.
+    const lama = { mode: "langsung", sejak: jamLalu(10) } as const;
+    const h = await langkah(undefined, ["lgsContoh", "lgsAsli"], lama);
+    expect(h.pesan["ingat_unggah"]).toBe(1);
+    expect(total(h)).toBe(1);
+    expect(await pesan(["lgsContoh", "lgsAsli"])).toEqual([
+      "lgsAsli|ingat_unggah|whatsapp|+628000000001",
+    ]);
+    expect(h.kirim_tautan.map((k) => [namaDari(k.shipment_id), k.saluran])).toEqual([
+      ["lgsAsli", "whatsapp"],
+    ]);
+    const { data: m } = await service
+      .from("messages_outbox")
+      .select("isi, status, next_attempt_at")
+      .eq("shipment_id", ids["lgsAsli"]!)
+      .single();
+    expect(m!.isi.startsWith("[SIMULASI]")).toBe(false);
+    // Pesan dari putaran uji tidak pernah diambil pengirim.
+    expect(m).toMatchObject({ status: "antre", next_attempt_at: "infinity" });
+  });
+
+  it("langsung: resi lama tidak memicu ledakan pesan, tugas internal tetap dibuat", async () => {
+    const h = await langkah(undefined, ["lgsLama"], { mode: "langsung", sejak: jamLalu(1) });
+    expect(h.pesan).toEqual({
+      unggah_ulang: 0,
+      ingat_unggah: 0,
+      vendor_belum_unggah: 0,
+      ingat_asli: 0,
+      vendor_ingat_asli: 0,
+    });
+    expect(h.tugas).toEqual({
+      cs_24j: 1,
+      vendor_belum_unggah: vendorUsers.length,
+      eskalasi_48j: 2,
+      asli_3hk: 2,
+    });
+    expect(h.kirim_tautan).toEqual([]); // tautan sudah lewat masa berlaku
+    expect(await pesan(["lgsLama"])).toEqual([]);
   });
 });
 
