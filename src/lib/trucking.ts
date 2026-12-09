@@ -94,9 +94,41 @@ export type FilterKey =
   | "menunggu"
   | "ditolak"
   | "diterima"
+  | "pengecualian"
   | "belum_24j"
   | "hari_ini"
   | "asli_lewat";
+
+/**
+ * Status pengecualian cap pada POD terbaru yang masih menunggu verifikasi.
+ * `diajukan`: CS sudah mengajukan, supervisor belum memutuskan. `belum_diajukan`: sopir melapor cap
+ * tidak tersedia tetapi CS belum mengajukan (atau pengajuan sebelumnya ditolak).
+ */
+export function statusPengecualianAntrean(
+  r: Pick<AntreanRow, "photo_status" | "pengecualian_status" | "pod_cap_tidak_tersedia">,
+): "diajukan" | "disetujui" | "belum_diajukan" | null {
+  if (r.photo_status !== "MENUNGGU_VERIFIKASI") return null;
+  if (r.pengecualian_status === "diajukan") return "diajukan";
+  if (r.pengecualian_status === "disetujui") return "disetujui";
+  if (r.pod_cap_tidak_tersedia === true) return "belum_diajukan";
+  return null;
+}
+
+/** Label kecil untuk antrean dan panel; kosong bila POD tidak terkait pengecualian cap. */
+export function labelPengecualianAntrean(
+  r: Pick<AntreanRow, "photo_status" | "pengecualian_status" | "pod_cap_tidak_tersedia">,
+): { label: string; tone: StatusTone } | null {
+  switch (statusPengecualianAntrean(r)) {
+    case "diajukan":
+      return { label: "Pengecualian cap: menunggu supervisor", tone: "warning" };
+    case "disetujui":
+      return { label: "Pengecualian cap disetujui", tone: "success" };
+    case "belum_diajukan":
+      return { label: "Cap tidak ada: menunggu pengajuan CS", tone: "warning" };
+    default:
+      return null;
+  }
+}
 
 export const FILTER_ANTREAN: Record<
   FilterKey,
@@ -107,6 +139,13 @@ export const FILTER_ANTREAN: Record<
   menunggu: { label: "Menunggu verifikasi", test: (r) => r.photo_status === "MENUNGGU_VERIFIKASI" },
   ditolak: { label: "Ditolak", test: (r) => r.photo_status === "DITOLAK" },
   diterima: { label: "Diterima", test: (r) => r.photo_status === "DITERIMA" },
+  pengecualian: {
+    label: "Pengecualian cap",
+    test: (r) => {
+      const s = statusPengecualianAntrean(r);
+      return s === "diajukan" || s === "belum_diajukan";
+    },
+  },
   belum_24j: {
     label: "Belum diunggah lewat 24 jam",
     test: (r) => r.belum_unggah_lewat_24j === true,
@@ -128,6 +167,7 @@ export const KARTU_RINGKASAN: { key: FilterKey; label: string; tone: StatusTone 
   { key: "menunggu", label: "Menunggu verifikasi", tone: "warning" },
   { key: "belum_24j", label: "Belum diunggah > 24 jam", tone: "danger" },
   { key: "ditolak", label: "Ditolak, menunggu unggah ulang", tone: "danger" },
+  { key: "pengecualian", label: "Pengecualian cap menunggu", tone: "warning" },
   { key: "hari_ini", label: "Diterima hari ini", tone: "success" },
   { key: "asli_lewat", label: "Kertas asli lewat batas", tone: "warning" },
 ];

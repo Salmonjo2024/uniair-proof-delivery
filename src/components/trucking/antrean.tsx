@@ -9,7 +9,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { PHOTO_STATUS_LABEL, PHOTO_STATUS_TONE } from "@/lib/shipments";
-import { formatLama, labelKertasAsli, labelSopir, type AntreanRow } from "@/lib/trucking";
+import { InfoSopir, BarisStatusResi } from "@/components/trucking/umum";
+import {
+  formatLama,
+  labelKertasAsli,
+  labelPengecualianAntrean,
+  type AntreanRow,
+} from "@/lib/trucking";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -68,8 +74,8 @@ function TabelAntrean({
           </TableHeader>
           <TableBody>
             {rows.map((r) => {
-              const sopir = labelSopir(r);
               const asli = labelKertasAsli(r);
+              const kecuali = labelPengecualianAntrean(r);
               return (
                 <TableRow
                   key={r.id}
@@ -90,19 +96,15 @@ function TabelAntrean({
                     </div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap py-2 text-sm">
-                    {sopir.nama ? (
-                      <>
-                        <div>{sopir.nama}</div>
-                        <div className="text-xs text-muted-foreground">{sopir.asal}</div>
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">Belum ada sopir</span>
-                    )}
+                    <InfoSopir row={r} tata="tumpuk" />
                   </TableCell>
                   <TableCell className="py-2">
-                    <StatusBadge tone={PHOTO_STATUS_TONE[r.photo_status]}>
-                      {PHOTO_STATUS_LABEL[r.photo_status]}
-                    </StatusBadge>
+                    <div className="flex flex-col items-start gap-1">
+                      <StatusBadge tone={PHOTO_STATUS_TONE[r.photo_status]}>
+                        {PHOTO_STATUS_LABEL[r.photo_status]}
+                      </StatusBadge>
+                      {kecuali && <StatusBadge tone={kecuali.tone}>{kecuali.label}</StatusBadge>}
+                    </div>
                   </TableCell>
                   <TableCell
                     className={cn(
@@ -155,8 +157,6 @@ function KartuAntrean({
   dipilih: boolean;
   onBuka: (row: AntreanRow) => void;
 }) {
-  const sopir = labelSopir(r);
-  const asli = labelKertasAsli(r);
   return (
     <li
       data-resi={r.no_resi}
@@ -174,26 +174,12 @@ function KartuAntrean({
         </span>
       </div>
       <div className="min-w-0 font-medium">{r.customer ?? "—"}</div>
-      <div className="flex flex-wrap gap-1.5">
-        <StatusBadge tone={PHOTO_STATUS_TONE[r.photo_status]}>
-          Foto: {PHOTO_STATUS_LABEL[r.photo_status]}
-        </StatusBadge>
-        <StatusBadge tone={asli.tone}>{asli.label}</StatusBadge>
-        {asli.tambahan && (
-          <StatusBadge tone={asli.tambahan.tone}>{asli.tambahan.label}</StatusBadge>
-        )}
-      </div>
+      <BarisStatusResi row={r} />
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
         <div>
           <dt className="text-xs text-muted-foreground">Sopir</dt>
           <dd>
-            {sopir.nama ? (
-              <>
-                {sopir.nama} <span className="text-muted-foreground">({sopir.asal})</span>
-              </>
-            ) : (
-              <span className="text-muted-foreground">Belum ada sopir</span>
-            )}
+            <InfoSopir row={r} />
           </dd>
         </div>
         <div>

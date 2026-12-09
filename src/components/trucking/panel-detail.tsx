@@ -1,39 +1,31 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, ImageOff, Loader2, Lock } from "lucide-react";
+import { ImageOff, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { StatusBadge } from "@/components/app/status-badge";
+import { KeputusanVersi } from "@/components/trucking/keputusan-versi";
 import { PenampilFoto } from "@/components/trucking/penampil-foto";
-import { supabase } from "@/integrations/supabase/client";
+import { BarisStatusResi, InfoSopir, Judul } from "@/components/trucking/umum";
 import { formatWib } from "@/lib/session";
 import { PHOTO_STATUS_LABEL, PHOTO_STATUS_TONE } from "@/lib/shipments";
 import {
   bacaLokasi,
   CHANNEL_LABEL,
-  CHECKLIST_LABEL,
-  EXCEPTION_STATUS_LABEL,
-  EXCEPTION_STATUS_TONE,
   formatLama,
   formatLokasi,
   gabungDetail,
   fotoPodQuery,
-  labelKertasAsli,
-  labelSopir,
-  pemutusPengecualian,
-  pesanGalatFungsi,
-  REJECT_REASON_LABEL,
   riwayatPodQuery,
   UPLOAD_SOURCE_LABEL,
   type AntreanRow,
   type DetailPod,
   type PengecualianRow,
   type PodDetailFoto,
-  type ReviewRow,
 } from "@/lib/trucking";
 
 /**
- * Bahan untuk slot aksi (Task 4). Isi diambil dari query yang kuncinya `detailKey(row.id)`;
+ * Bahan untuk slot aksi. Isi diambil dari query yang kuncinya `detailKey(row.id)`;
  * setelah aksi tulis panggil `invalidasiPod(queryClient, row.id)` dari `@/lib/trucking`.
  */
 export type KonteksAksi = {
@@ -51,9 +43,6 @@ export type KonteksAksi = {
   memuat: boolean;
 };
 
-/** Tautan bukti berumur 300 detik; dibuang sedikit lebih awal. */
-const BUKTI_UMUR_MS = 280_000;
-
 export type RenderAksi = (ctx: KonteksAksi) => ReactNode;
 
 export function PanelDetail({
@@ -70,7 +59,7 @@ export function PanelDetail({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   bolehLihatFoto: boolean;
-  /** Slot aksi: dirender di kolom kanan, di bawah ringkasan resi. Diisi Task 4. */
+  /** Slot aksi: dirender di kolom kanan, di bawah ringkasan resi. */
   aksi?: RenderAksi | undefined;
 }) {
   return (
@@ -136,8 +125,6 @@ function IsiPanel({
     memuat,
   });
 
-  const sopir = labelSopir(row);
-
   return (
     <>
       <div className="border-b border-border bg-white/60 px-5 py-4 pr-12">
@@ -197,7 +184,7 @@ function IsiPanel({
           aria-label="Keterangan resi"
           className="space-y-5 border-t border-border p-5 lg:min-h-0 lg:overflow-y-auto lg:border-t-0"
         >
-          <RingkasanResi row={row} sopir={sopir} />
+          <RingkasanResi row={row} />
           {slot && (
             <section aria-label="Aksi" data-slot="aksi-pod" className="space-y-2">
               {slot}
@@ -233,27 +220,10 @@ function Baris({ k, children }: { k: string; children: ReactNode }) {
   );
 }
 
-function Judul({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-      {children}
-    </h3>
-  );
-}
-
-function RingkasanResi({ row, sopir }: { row: AntreanRow; sopir: ReturnType<typeof labelSopir> }) {
-  const asli = labelKertasAsli(row);
+function RingkasanResi({ row }: { row: AntreanRow }) {
   return (
     <section aria-label="Ringkasan resi" className="space-y-2">
-      <div className="flex flex-wrap gap-1.5">
-        <StatusBadge tone={PHOTO_STATUS_TONE[row.photo_status]}>
-          Foto: {PHOTO_STATUS_LABEL[row.photo_status]}
-        </StatusBadge>
-        <StatusBadge tone={asli.tone}>{asli.label}</StatusBadge>
-        {asli.tambahan && (
-          <StatusBadge tone={asli.tambahan.tone}>{asli.tambahan.label}</StatusBadge>
-        )}
-      </div>
+      <BarisStatusResi row={row} />
       <dl className="space-y-1.5">
         <Baris k="Customer">{row.customer ?? "—"}</Baris>
         <Baris k="Alamat">{row.alamat ?? "—"}</Baris>
@@ -263,13 +233,7 @@ function RingkasanResi({ row, sopir }: { row: AntreanRow; sopir: ReturnType<type
           </span>
         </Baris>
         <Baris k="Sopir">
-          {sopir.nama ? (
-            <>
-              {sopir.nama} <span className="text-muted-foreground">({sopir.asal})</span>
-            </>
-          ) : (
-            <span className="text-muted-foreground">Belum ada sopir</span>
-          )}
+          <InfoSopir row={row} />
         </Baris>
         <Baris k="Tiba">
           {row.arrival_at ? (
@@ -372,153 +336,5 @@ function KeteranganVersi({ pod, detail }: { pod: PodDetailFoto; detail: DetailPo
         )}
       </dl>
     </section>
-  );
-}
-
-function KeputusanVersi({
-  pod,
-  reviews,
-  pengecualian,
-}: {
-  pod: PodDetailFoto;
-  reviews: ReviewRow[];
-  pengecualian: PengecualianRow[];
-}) {
-  return (
-    <section aria-label={`Keputusan versi ${pod.versi}`} className="space-y-3">
-      <Judul>Keputusan versi {pod.versi}</Judul>
-      {reviews.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Belum ada keputusan verifikasi.</p>
-      ) : (
-        <ul className="space-y-2">
-          {reviews.map((r) => (
-            <li key={r.id} className="glass space-y-1.5 rounded-lg p-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <StatusBadge tone={r.keputusan === "terima" ? "success" : "danger"}>
-                  {r.keputusan === "terima" ? "Diterima" : "Ditolak"}
-                </StatusBadge>
-                <span className="text-xs text-muted-foreground">{formatWib(r.created_at)}</span>
-              </div>
-              <p className="text-xs text-muted-foreground">oleh {r.reviewer_nama ?? "—"}</p>
-              {r.alasan_tolak && <p>Alasan: {REJECT_REASON_LABEL[r.alasan_tolak]}</p>}
-              {r.catatan && <p>Catatan: {r.catatan}</p>}
-              {r.keputusan === "terima" && (
-                <ul className="text-xs text-muted-foreground">
-                  {Object.entries(CHECKLIST_LABEL).map(([k, label]) => (
-                    <li key={k}>
-                      {r.checklist[k] === true ? "Ya" : "Tidak"}: {label}
-                      {k === "cap" && r.checklist[k] !== true && r.exception_id
-                        ? " (pengecualian disetujui)"
-                        : ""}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {pengecualian.length > 0 && (
-        <div className="space-y-2">
-          <Judul>Pengecualian cap</Judul>
-          <ul className="space-y-2">
-            {pengecualian.map((e) => (
-              <PengecualianItem key={e.id} e={e} />
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
-  );
-}
-
-export function PengecualianItem({ e }: { e: PengecualianRow }) {
-  const pemutus = pemutusPengecualian(e, e.diputuskan_nama);
-  const [bukti, setBukti] = useState<{ url: string | null; galat: string | null; muat: boolean }>({
-    url: null,
-    galat: null,
-    muat: false,
-  });
-
-  // Tautan bukti berlaku 300 detik. Sebelum habis (atau bila gambar gagal dimuat) tautan dibuang
-  // dan tombol untuk meminta tautan baru muncul lagi.
-  useEffect(() => {
-    if (!bukti.url) return;
-    const t = setTimeout(
-      () => setBukti({ url: null, galat: "Tautan bukti sudah kedaluwarsa.", muat: false }),
-      BUKTI_UMUR_MS,
-    );
-    return () => clearTimeout(t);
-  }, [bukti.url]);
-
-  async function lihatBukti() {
-    setBukti({ url: null, galat: null, muat: true });
-    const { data, error } = await supabase.functions.invoke("pod-staf?aksi=bukti_url", {
-      body: { exception_id: e.id },
-    });
-    if (error) {
-      setBukti({ url: null, galat: await pesanGalatFungsi(error), muat: false });
-      return;
-    }
-    setBukti({ url: (data as { signed_url: string }).signed_url, galat: null, muat: false });
-  }
-
-  return (
-    <li data-pengecualian={e.status} className="glass space-y-1.5 rounded-lg p-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <StatusBadge tone={EXCEPTION_STATUS_TONE[e.status]}>
-          {EXCEPTION_STATUS_LABEL[e.status]}
-        </StatusBadge>
-        <span className="text-xs text-muted-foreground">{formatWib(e.created_at)}</span>
-      </div>
-      <p className="text-xs text-muted-foreground">diajukan oleh {e.diajukan_nama ?? "—"}</p>
-      <p>Alasan: {e.alasan}</p>
-      {pemutus && (
-        <p className="text-xs text-muted-foreground">
-          {e.status === "disetujui" ? "Disetujui" : "Ditolak"} oleh {pemutus}
-          {e.diputuskan_at ? `, ${formatWib(e.diputuskan_at)}` : ""}
-        </p>
-      )}
-      {e.catatan_keputusan && <p>Catatan keputusan: {e.catatan_keputusan}</p>}
-      {e.bukti_path && (
-        <div className="space-y-1.5">
-          {bukti.url ? (
-            <a href={bukti.url} target="_blank" rel="noreferrer" className="block">
-              <img
-                src={bukti.url}
-                alt="Bukti pengganti cap"
-                className="max-h-48 rounded-md border border-border"
-                onError={() =>
-                  setBukti({
-                    url: null,
-                    galat: "Bukti tidak dapat dimuat atau tautannya kedaluwarsa.",
-                    muat: false,
-                  })
-                }
-              />
-              <span className="mt-1 inline-flex items-center gap-1 text-xs text-info">
-                Buka ukuran penuh <ExternalLink aria-hidden className="size-3" />
-              </span>
-            </a>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              className="bg-white/70"
-              disabled={bukti.muat}
-              onClick={lihatBukti}
-            >
-              {bukti.muat && <Loader2 className="animate-spin" />}
-              {bukti.galat ? "Muat ulang bukti" : "Lihat bukti pengganti"}
-            </Button>
-          )}
-          {bukti.galat && (
-            <p role="alert" className="text-xs text-destructive">
-              {bukti.galat}
-            </p>
-          )}
-        </div>
-      )}
-    </li>
   );
 }

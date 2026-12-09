@@ -30,7 +30,11 @@ export function Ringkasan({
       aria-label="Ringkasan antrean"
       className={cn(
         "grid grid-cols-2 gap-3 md:grid-cols-3",
-        kartu.length >= 5 ? "xl:grid-cols-5" : "xl:grid-cols-4",
+        kartu.length >= 6
+          ? "xl:grid-cols-6"
+          : kartu.length === 5
+            ? "xl:grid-cols-5"
+            : "xl:grid-cols-4",
       )}
     >
       {kartu.map((k) => (

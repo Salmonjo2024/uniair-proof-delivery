@@ -14,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { errorMessage, formatWib } from "@/lib/session";
-import type { ShipmentRow } from "@/lib/shipments";
+import { invalidasiPod } from "@/lib/trucking";
 
 async function pesanGagal(error: unknown): Promise<string> {
   if (
@@ -29,8 +29,16 @@ async function pesanGagal(error: unknown): Promise<string> {
   return errorMessage(error);
 }
 
+/** Resi yang dibutuhkan dialog: baris Data Resi (`ShipmentRow`) maupun baris antrean Trucking & POD. */
+export type TautanTarget = {
+  id: string;
+  no_resi: string;
+  is_sample: boolean;
+  driver: { nama: string } | null;
+};
+
 /** Tautan unggah POD untuk sopir: terbitkan, salin, terbitkan ulang, cabut. */
-export function TautanDialog({ shipment, isAdmin }: { shipment: ShipmentRow; isAdmin: boolean }) {
+export function TautanDialog({ shipment, isAdmin }: { shipment: TautanTarget; isAdmin: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
@@ -82,7 +90,7 @@ export function TautanDialog({ shipment, isAdmin }: { shipment: ShipmentRow; isA
     }
     setUrl(null);
     toast.success("Tautan dicabut. Sopir tidak bisa lagi membuka tautan ini.");
-    await queryClient.invalidateQueries({ queryKey: ["shipments"] });
+    await invalidasiPod(queryClient, shipment.id);
   }
 
   async function salin() {

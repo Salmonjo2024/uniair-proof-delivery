@@ -7,7 +7,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: { functions: { invoke: (...a: unknown[]) => invoke(...a) } },
 }));
 
-import { PengecualianItem } from "./panel-detail";
+import { PengecualianItem } from "./keputusan-versi";
 
 const ex: PengecualianRow = {
   id: "e1",

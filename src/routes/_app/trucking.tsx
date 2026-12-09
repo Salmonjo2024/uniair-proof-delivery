@@ -1,9 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Antrean } from "@/components/trucking/antrean";
+import { AksiPanel } from "@/components/trucking/aksi-panel";
 import { PanelDetail, type RenderAksi } from "@/components/trucking/panel-detail";
 import { Ringkasan } from "@/components/trucking/ringkasan";
 import { Input } from "@/components/ui/input";
@@ -32,12 +33,6 @@ export const Route = createFileRoute("/_app/trucking")({
   component: TruckingPage,
 });
 
-/**
- * Slot aksi panel detail. Task 4 mengisinya (terima/tolak, pengecualian cap, kertas asli,
- * ganti sopir, unggah atas nama sopir). Kosong = panel hanya-baca.
- */
-const AKSI_PANEL: RenderAksi | undefined = undefined;
-
 function TruckingPage() {
   const { data: me } = useQuery(meQuery());
   const antrean = useQuery(antreanQuery());
@@ -51,6 +46,9 @@ function TruckingPage() {
   const isVendor =
     hasAnyRole(me, ["vendor_koordinator"]) &&
     !hasAnyRole(me, ["admin", "supervisor_cs", "cs", "admin_trucking"]);
+
+  // Slot aksi panel detail: terima/tolak, pengecualian cap, kertas asli, tautan, ganti sopir, unggah.
+  const aksi: RenderAksi = useCallback((ctx) => <AksiPanel ctx={ctx} me={me} />, [me]);
 
   const all = useMemo(() => antrean.data ?? [], [antrean.data]);
   const jumlah = useMemo(() => hitungFilter(all), [all]);
@@ -77,7 +75,7 @@ function TruckingPage() {
         jumlah={jumlah}
         aktif={filter}
         onPilih={setFilter}
-        sembunyikan={isVendor ? ["hari_ini"] : []}
+        sembunyikan={isVendor ? ["hari_ini", "pengecualian"] : []}
       />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -157,7 +155,7 @@ function TruckingPage() {
           if (!o) buka(undefined);
         }}
         bolehLihatFoto={!isVendor}
-        aksi={AKSI_PANEL}
+        aksi={aksi}
       />
     </div>
   );

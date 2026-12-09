@@ -7,6 +7,7 @@ import {
   gabungDetail,
   hitungFilter,
   labelKertasAsli,
+  labelPengecualianAntrean,
   labelSopir,
   normalisasiAntrean,
   pemutusPengecualian,
@@ -253,5 +254,44 @@ describe("gabungDetail", () => {
     const d = gabungDetail(foto, riwayat);
     expect(d.pods).toHaveLength(1);
     expect(d.tautan).toHaveLength(1);
+  });
+});
+
+describe("pengecualian cap di antrean", () => {
+  const menunggu = { photo_status: "MENUNGGU_VERIFIKASI" } as const;
+
+  it("diajukan dan belum diajukan (sopir lapor tanpa cap) masuk antrean pengecualian", () => {
+    const diajukan = row({ ...menunggu, pengecualian_status: "diajukan" });
+    const belum = row({ ...menunggu, pod_cap_tidak_tersedia: true });
+    const ditolak = row({
+      ...menunggu,
+      pod_cap_tidak_tersedia: true,
+      pengecualian_status: "ditolak",
+    });
+    const disetujui = row({ ...menunggu, pengecualian_status: "disetujui" });
+    const biasa = row({ ...menunggu, pod_cap_tidak_tersedia: false });
+    const { test } = FILTER_ANTREAN.pengecualian;
+    expect([diajukan, belum, ditolak, disetujui, biasa].map(test)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(labelPengecualianAntrean(belum)?.label).toBe("Cap tidak ada: menunggu pengajuan CS");
+    expect(labelPengecualianAntrean(ditolak)?.label).toBe("Cap tidak ada: menunggu pengajuan CS");
+    expect(labelPengecualianAntrean(diajukan)?.label).toMatch(/menunggu supervisor/);
+    expect(labelPengecualianAntrean(disetujui)?.tone).toBe("success");
+    expect(labelPengecualianAntrean(biasa)).toBeNull();
+  });
+
+  it("POD yang sudah tidak menunggu verifikasi tidak ditandai", () => {
+    const r = row({
+      photo_status: "DITOLAK",
+      pod_cap_tidak_tersedia: true,
+      pengecualian_status: "diajukan",
+    });
+    expect(FILTER_ANTREAN.pengecualian.test(r)).toBe(false);
+    expect(labelPengecualianAntrean(r)).toBeNull();
   });
 });
