@@ -190,7 +190,7 @@ Berlaku untuk semua task. Nilai di sini dipakai persis.
 
 **Tujuan:** pesan benar-benar diproses lewat adapter, fallback SMS, tautan otomatis, dan penjadwal berjalan tiap 5 menit.
 
-**File:** `supabase/functions/_shared/pesan.ts` (adapter), `supabase/functions/penjadwal/index.ts`, refaktor `supabase/functions/sopir/index.ts` (OTP lewat lapisan pesan), migrasi `20261210041000_tahap4_cron.sql`, `src/test/db/tahap4-pengirim.db.test.ts`.
+**File:** `supabase/functions/_shared/pesan.ts` (adapter), `supabase/functions/penjadwal/index.ts`, refaktor `supabase/functions/sopir/index.ts` (OTP lewat lapisan pesan), migrasi `20261210042000_tahap4_cron.sql`, `src/test/db/tahap4-pengirim.db.test.ts`.
 
 **Yang dibangun:**
 - `_shared/pesan.ts`: antarmuka adapter `kirim(pesan) -> {ok, error?}` dengan tiga implementasi:
