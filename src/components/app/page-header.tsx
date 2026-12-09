@@ -11,7 +11,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="flex flex-wrap items-end justify-between gap-3 pb-6">
       <div className="min-w-0">
         <h1 className="text-2xl font-semibold tracking-tight text-white">{title}</h1>
         {description && <p className="mt-0.5 text-sm text-white/75">{description}</p>}

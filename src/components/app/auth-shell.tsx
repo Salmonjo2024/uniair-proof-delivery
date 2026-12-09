@@ -10,6 +10,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
     <div className="bg-app-vivid relative flex min-h-screen flex-col text-navy-foreground">
       <HeroBand
         className="h-full"
+        fade={false}
         sceneClassName="right-0 bottom-12 h-[300px] w-full max-w-[760px]"
       />
       <header className="relative mx-auto w-full max-w-7xl px-6 py-5">

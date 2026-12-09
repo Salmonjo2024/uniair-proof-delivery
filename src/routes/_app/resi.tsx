@@ -130,7 +130,7 @@ function ResiPage() {
           <Input
             aria-label="Cari resi"
             placeholder="Cari no resi, job, customer, sopir…"
-            className="glass h-11 rounded-xl pl-10 placeholder:text-foreground/50"
+            className="h-11 rounded-xl border-white bg-white/90 pl-10 shadow-[0_1px_2px_oklch(0.27_0.08_262/0.08),0_8px_24px_-12px_oklch(0.27_0.08_262/0.25)] placeholder:text-muted-foreground focus-visible:bg-white"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -275,7 +275,7 @@ function ResiTable({
             }}
             className={cn(rowTr, "cursor-pointer data-selected:[&>td]:bg-primary/[0.06]")}
           >
-            <td className={cn(rowTd, "max-w-60 break-all")}>
+            <td className={cn(rowTd, "max-w-64")}>
               <ResiLink s={s} />
               <div className="mt-0.5 font-mono text-xs text-muted-foreground">
                 {s.no_ti ?? "—"} · {s.no_job ?? "—"}
@@ -348,12 +348,14 @@ function ResiLink({ s }: { s: ShipmentRow }) {
         to="/resi"
         search={{ resi: s.no_resi }}
         translate="no"
-        className="rounded font-mono text-xs font-semibold text-navy hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="min-w-0 break-all rounded font-mono text-xs font-semibold text-navy hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {s.no_resi}
       </Link>
       {s.is_sample && (
-        <span className="rounded-md bg-muted px-1.5 text-[11px] text-muted-foreground">contoh</span>
+        <span className="flex-none whitespace-nowrap rounded-md bg-muted px-1.5 text-[11px] text-muted-foreground">
+          contoh
+        </span>
       )}
     </span>
   );
