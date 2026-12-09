@@ -65,6 +65,7 @@ const globalAwal = Object.fromEntries(
   ).map((r) => [r.key, JSON.stringify(r.value)]),
 );
 const settingAwal = await bacaSetting(SETTING);
+const billingAwal = await bacaSetting("billing_requires_original");
 const templatAwal = await bacaTemplat(TEMPLAT);
 const nilaiAwal = Number(settingAwal.value);
 const nilaiUji = nilaiAwal < 720 ? nilaiAwal + 1 : nilaiAwal - 1; // lebih lama = lebih sedikit pengingat
@@ -79,13 +80,15 @@ for (let d = new Date(Date.UTC(2031, 0, 2)); !LIBUR; d.setUTCDate(d.getUTCDate()
     .eq("tanggal", t);
   if (count === 0) LIBUR = t;
 }
-let liburDibuat = false;
+// LIBUR terbukti tidak ada sebelum skrip, jadi finally selalu menghapusnya (juga bila tambah
+// berhasil di server tetapi layar gagal menunggu).
 
 const ids = {};
 const akun = {
   admin: "admin.contoh@example.com",
   spv: "supervisor.contoh@example.com",
   cs: "cs.a.contoh@example.com",
+  vendor: "vendor.contoh@example.com",
 };
 const uid = {};
 for (const [k, e] of Object.entries(akun)) uid[k] = await profilId(e);
@@ -277,6 +280,25 @@ try {
     await a.page.getByText("Mode saat ini: Simulasi").isVisible(),
   );
 
+  // Tagihan: sakelar membuka konfirmasi; Batal tidak mengubah apa pun.
+  const sakelar = a.page.locator("#setel-billing");
+  const awalCek = (await sakelar.getAttribute("aria-checked")) === "true";
+  await sakelar.click();
+  const dTagih = a.page.getByRole("alertdialog");
+  await dTagih.waitFor();
+  check(
+    "sakelar tagihan meminta konfirmasi dengan penjelasan",
+    /Siap kirim tagihan/.test(await dTagih.textContent()),
+  );
+  await dTagih.getByRole("button", { name: "Batal" }).click();
+  await dTagih.waitFor({ state: "detached" });
+  const billingSesudah = await bacaSetting("billing_requires_original");
+  check(
+    "Batal pada konfirmasi tagihan tidak mengubah setting",
+    JSON.stringify(billingSesudah) === JSON.stringify(billingAwal) &&
+      ((await sakelar.getAttribute("aria-checked")) === "true") === awalCek,
+  );
+
   // Hari libur: tambah lalu hapus.
   await a.page.getByRole("tab", { name: "Hari libur" }).click();
   await a.page.waitForURL(/bagian=libur/);
@@ -284,7 +306,6 @@ try {
   await a.page.getByLabel("Keterangan (opsional)").fill("Uji layar T4");
   await a.page.getByRole("button", { name: "Tambah" }).click();
   await a.page.locator(`[data-libur="${LIBUR}"]`).waitFor({ timeout: 15000 });
-  liburDibuat = true;
   const { data: l1 } = await service
     .from("holidays")
     .select("tanggal,keterangan")
@@ -310,7 +331,6 @@ try {
   await a.page.locator(`[data-libur="${LIBUR}"]`).waitFor({ state: "detached", timeout: 15000 });
   const { data: l2 } = await service.from("holidays").select("tanggal").eq("tanggal", LIBUR);
   check(`admin menghapus hari libur ${LIBUR}`, l2?.length === 0);
-  if (l2?.length === 0) liburDibuat = false;
 
   // Kotak keluar simulasi.
   await a.page.getByRole("link", { name: "Kotak keluar" }).first().click();
@@ -448,11 +468,17 @@ try {
   );
   const tautanTugas = c.page.getByRole("link", { name: /^Tugas/ }).first();
   await c.page.locator("[data-badge-tugas]").first().waitFor({ timeout: 30000 });
-  const { count: tugasCsDb } = await service
+  // Himpunan yang sama dengan jumlahTugasSaya: ditugaskan ke cs A, atau ke perannya tanpa pengguna.
+  const { data: peranCs } = await service.from("user_roles").select("role").eq("user_id", uid.cs);
+  const { data: tugasTerbuka } = await service
     .from("tasks")
-    .select("id", { count: "exact", head: true })
-    .eq("status", "terbuka")
-    .eq("assigned_user", uid.cs);
+    .select("assigned_user,assigned_role")
+    .eq("status", "terbuka");
+  const tugasCsDb = (tugasTerbuka ?? []).filter((t) =>
+    t.assigned_user
+      ? t.assigned_user === uid.cs
+      : !!t.assigned_role && (peranCs ?? []).some((r) => r.role === t.assigned_role),
+  ).length;
   const badge = (await c.page.locator("[data-badge-tugas]").first().textContent())?.replace(
     /\D/g,
     "",
@@ -497,11 +523,73 @@ try {
   check("tanpa galat konsol (cs desktop)", c.errors.length === 0, c.errors.slice(0, 3).join(" | "));
   await cctx.close();
 
+  // =========================================================== Koordinator vendor
+  const vctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    locale: "id-ID",
+  });
+  const v = await masuk(vctx, akun.vendor);
+  await cekBanner(v.page, "vendor, Data Resi");
+  await v.page
+    .getByRole("link", { name: /^Tugas/ })
+    .first()
+    .click();
+  await v.page.waitForURL(/\/tugas/);
+  await v.page.locator("main h1", { hasText: "Tugas" }).waitFor();
+  await cekBanner(v.page, "vendor, Tugas");
+  check(
+    "nav vendor tanpa Pengaturan dan Kotak keluar",
+    (await v.page.getByRole("link", { name: "Pengaturan" }).count()) === 0 &&
+      (await v.page.getByRole("link", { name: "Kotak keluar" }).count()) === 0,
+  );
+  check("tanpa galat konsol (vendor)", v.errors.length === 0, v.errors.slice(0, 3).join(" | "));
+  await vctx.close();
+
+  // =========================================================== Lebar 768, 1024, 1280
+  // Menu, nama pengguna, dan tombol keluar tidak bertumpuk; tanpa geser ke samping; pita di bawah
+  // menu yang tampil dan di atas judul.
+  for (const email of [akun.admin, akun.spv, akun.cs, akun.vendor]) {
+    const wctx = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      locale: "id-ID",
+    });
+    const w = await masuk(wctx, email);
+    for (const lebar of [768, 1024, 1280]) {
+      await w.page.setViewportSize({ width: lebar, height: 800 });
+      await w.page.goto(`${BASE}/tugas`);
+      await w.page.locator("main h1").first().waitFor({ timeout: 30000 });
+      await w.page
+        .getByRole("link", { name: /^Tugas/ })
+        .first()
+        .waitFor();
+      const label = `${email.split(".")[0]} ${lebar}px`;
+      const tumpuk = await w.page.evaluate(() => {
+        const row = document.querySelector("header > div");
+        const kotak = [...row.children]
+          .filter((c) => getComputedStyle(c).display !== "none")
+          .map((c) => c.getBoundingClientRect());
+        for (let i = 1; i < kotak.length; i++)
+          if (kotak[i].left < kotak[i - 1].right - 1) return true;
+        return row.scrollWidth > row.clientWidth;
+      });
+      check(`header ${label}: menu dan nama pengguna tidak bertumpuk`, !tumpuk);
+      check(`${label}: tanpa geser ke samping`, await tanpaGeser(w.page));
+      await cekBanner(w.page, label);
+    }
+    check(
+      `tanpa galat konsol (lebar ${email.split(".")[0]})`,
+      w.errors.length === 0,
+      w.errors.slice(0, 3).join(" | "),
+    );
+    await wctx.close();
+  }
+
   // =========================================================== Mobile 390x844
   for (const [email, halaman] of [
     [akun.cs, ["/tugas", "/trucking"]],
     [akun.admin, ["/pengaturan", "/pengaturan?bagian=libur", "/kotak-keluar", "/tugas"]],
     [akun.spv, ["/pengaturan"]],
+    [akun.vendor, ["/tugas"]],
   ]) {
     const mctx = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -545,6 +633,17 @@ try {
       })
       .eq("key", SETTING);
   }
+  const bAkhir = await bacaSetting("billing_requires_original");
+  if (JSON.stringify(bAkhir) !== JSON.stringify(billingAwal)) {
+    await service
+      .from("settings")
+      .update({
+        value: billingAwal.value,
+        updated_at: billingAwal.updated_at,
+        updated_by: billingAwal.updated_by,
+      })
+      .eq("key", "billing_requires_original");
+  }
   const tAkhir = await bacaTemplat(TEMPLAT);
   if (JSON.stringify(tAkhir) !== JSON.stringify(templatAwal)) {
     await service
@@ -556,7 +655,7 @@ try {
       })
       .eq("kode", TEMPLAT);
   }
-  if (liburDibuat) await service.from("holidays").delete().eq("tanggal", LIBUR);
+  await service.from("holidays").delete().eq("tanggal", LIBUR);
   // Resi uji: outbox dulu (FK set null), lalu resi (tugas ikut terhapus), lalu pengecualian cron.
   const { data: list } = await service.from("shipments").select("id").like("no_resi", `${PREFIX}%`);
   const sids = (list ?? []).map((x) => x.id);
@@ -580,6 +679,7 @@ try {
   }
   // Bukti pemulihan.
   const sCek = await bacaSetting(SETTING);
+  const bCek = await bacaSetting("billing_requires_original");
   const tCek = await bacaTemplat(TEMPLAT);
   const { count: liburSisa } = await service
     .from("holidays")
@@ -604,8 +704,9 @@ try {
     ).map((r) => [r.key, JSON.stringify(r.value)]),
   );
   check(
-    "pemulihan: setting, templat, hari libur, mode global, resi uji",
+    "pemulihan: setting, tagihan, templat, hari libur, mode global, resi uji",
     JSON.stringify(sCek) === JSON.stringify(settingAwal) &&
+      JSON.stringify(bCek) === JSON.stringify(billingAwal) &&
       JSON.stringify(tCek) === JSON.stringify(templatAwal) &&
       liburSisa === 0 &&
       resiSisa === 0 &&

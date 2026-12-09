@@ -70,6 +70,9 @@ const otpSebelum = await snapshotOtp();
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_EXE });
 let driverTempId = null;
 try {
+  // Penjadwal cron sungguhan (tiap 5 menit) tidak menyentuh resi uji ini selama skrip berjalan.
+  const kecuali = await service.from("penjadwal_kecuali_uji").insert({ awalan: PREFIX });
+  if (kecuali.error) throw kecuali.error;
   const { data: cs } = await service
     .from("profiles")
     .select("id")
@@ -654,10 +657,22 @@ try {
     .locator("option", { hasText: "Sopir Uji T3 Aksi" })
     .waitFor({ state: "attached", timeout: 20000 });
   const pilihan2 = await dGanti.getByLabel("Sopir pengganti").locator("option").allInnerTexts();
+  // Yang diharapkan dihitung dari basis data bersama: semua sopir aktif vendor ini selain sopir
+  // resi saat ini (data buatan tangan di vendor yang sama ikut terhitung).
+  const { data: sopirVendor } = await service
+    .from("drivers")
+    .select("nama")
+    .eq("vendor_id", drvVendor.vendor_id)
+    .eq("aktif", true)
+    .neq("id", drvVendor.id);
+  const namaPilihan = pilihan2
+    .filter((t) => !/Pilih sopir|Memuat/.test(t))
+    .map((t) => t.replace(/ \(.*\)$/, ""))
+    .sort();
   check(
     "pilihan hanya sopir vendor sendiri (bukan Uniair atau vendor lain, bukan sopir saat ini)",
-    pilihan2.filter((t) => !/Pilih sopir|Memuat/.test(t)).length === 1 &&
-      pilihan2.some((t) => /Sopir Uji T3 Aksi/.test(t)) &&
+    JSON.stringify(namaPilihan) === JSON.stringify((sopirVendor ?? []).map((d) => d.nama).sort()) &&
+      namaPilihan.includes("Sopir Uji T3 Aksi") &&
       !pilihan2.some((t) => /Sopir Uniair|Sopir Vendor/.test(t)),
     pilihan.concat(["||"], pilihan2).join(" | "),
   );
@@ -698,6 +713,7 @@ try {
     await service.from("messages_outbox").delete().in("shipment_id", sids);
     await service.from("shipments").delete().in("id", sids);
   }
+  await service.from("penjadwal_kecuali_uji").delete().eq("awalan", PREFIX);
   async function hapus(prefix) {
     const { data } = await service.storage.from("pod-photos").list(prefix, { limit: 100 });
     for (const it of data ?? []) {

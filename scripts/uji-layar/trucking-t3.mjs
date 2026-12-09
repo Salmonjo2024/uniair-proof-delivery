@@ -78,6 +78,9 @@ const otpSebelum = await snapshotOtp();
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_EXE });
 try {
+  // Penjadwal cron sungguhan (tiap 5 menit) tidak menyentuh resi uji ini selama skrip berjalan.
+  const kecuali = await service.from("penjadwal_kecuali_uji").insert({ awalan: PREFIX });
+  if (kecuali.error) throw kecuali.error;
   const { data: cs } = await service
     .from("profiles")
     .select("id")
@@ -447,6 +450,7 @@ try {
     await service.from("messages_outbox").delete().in("shipment_id", sids);
     await service.from("shipments").delete().in("id", sids);
   }
+  await service.from("penjadwal_kecuali_uji").delete().eq("awalan", PREFIX);
   async function hapus(prefix) {
     const { data } = await service.storage.from("pod-photos").list(prefix, { limit: 100 });
     for (const it of data ?? []) {
