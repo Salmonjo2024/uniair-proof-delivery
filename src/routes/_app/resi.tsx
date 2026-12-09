@@ -30,6 +30,7 @@ import { AddShipmentDialog } from "@/components/resi/add-dialog";
 import { ImportDialog } from "@/components/resi/import-dialog";
 import { TautanDialog } from "@/components/resi/tautan-dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { errorMessage, formatWib, hasAnyRole, meQuery } from "@/lib/session";
 import {
@@ -168,26 +169,29 @@ function ResiPage() {
           </p>
         </div>
       ) : isMobile ? (
-        <ul className="space-y-3">
+        <ul className="glass divide-y divide-border/70 overflow-hidden rounded-xl">
           {rows.map((s) => (
-            <ShipmentCard key={s.id} s={s} aksi={aksi} />
+            <ShipmentItem key={s.id} s={s} aksi={aksi} />
           ))}
         </ul>
       ) : (
         <div className="glass overflow-hidden rounded-xl">
           <div className="overflow-x-auto">
             <Table>
-              <TableHeader className="bg-white/50">
+              <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>No resi</TableHead>
-                  <TableHead>TI / Job</TableHead>
                   <TableHead>Customer</TableHead>
                   <TableHead className="text-right">Koli</TableHead>
                   <TableHead>Sopir</TableHead>
                   <TableHead>CS</TableHead>
                   <TableHead>Tiba</TableHead>
                   <TableHead>Status</TableHead>
-                  {(canManage || canLink) && <TableHead className="text-right">Aksi</TableHead>}
+                  {canLink && (
+                    <TableHead>
+                      <span className="sr-only">Aksi</span>
+                    </TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -195,10 +199,9 @@ function ResiPage() {
                   <TableRow key={s.id} data-resi={s.no_resi} className="hover:bg-white/60">
                     <TableCell className="whitespace-nowrap">
                       <ResiCode s={s} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap font-mono text-xs">
-                      <div>{s.no_ti ?? "—"}</div>
-                      <div className="text-muted-foreground">{s.no_job ?? "—"}</div>
+                      <div className="mt-0.5 font-mono text-xs text-muted-foreground">
+                        {s.no_ti ?? "—"} · {s.no_job ?? "—"}
+                      </div>
                     </TableCell>
                     <TableCell className="min-w-48 max-w-64">
                       <div className="truncate font-medium" title={s.customer}>
@@ -218,26 +221,18 @@ function ResiPage() {
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-sm tabular-nums">
-                      <ArrivalText s={s} />
+                      <ArrivalCell s={s} canManage={canManage} />
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">
-                        <StatusBadge tone={PHOTO_STATUS_TONE[s.photo_status]}>
-                          Foto: {PHOTO_STATUS_LABEL[s.photo_status]}
-                        </StatusBadge>
-                        <StatusBadge tone={ORIGINAL_STATUS_TONE[s.original_status]}>
-                          {ORIGINAL_STATUS_LABEL[s.original_status]}
-                        </StatusBadge>
+                        <StatusBadges s={s} />
                       </div>
                     </TableCell>
-                    {(canManage || canLink) && (
+                    {canLink && (
                       <TableCell className="text-right">
-                        <div className="flex justify-end gap-1.5">
-                          {canLink && s.photo_status !== "DITERIMA" && (
-                            <TautanDialog shipment={s} isAdmin={isAdmin} />
-                          )}
-                          {canManage && !s.arrival_at && <MarkArrivedButton shipment={s} />}
-                        </div>
+                        {s.photo_status !== "DITERIMA" && (
+                          <TautanDialog shipment={s} isAdmin={isAdmin} />
+                        )}
                       </TableCell>
                     )}
                   </TableRow>
@@ -274,70 +269,81 @@ function DriverText({ s }: { s: ShipmentRow }) {
   );
 }
 
-function ArrivalText({ s }: { s: ShipmentRow }) {
-  return s.arrival_at ? (
-    <>{formatWib(s.arrival_at)}</>
-  ) : (
-    <StatusBadge tone="neutral">Belum tiba</StatusBadge>
+function StatusBadges({ s }: { s: ShipmentRow }) {
+  return (
+    <>
+      <StatusBadge tone={PHOTO_STATUS_TONE[s.photo_status]}>
+        Foto: {PHOTO_STATUS_LABEL[s.photo_status]}
+      </StatusBadge>
+      <StatusBadge tone={ORIGINAL_STATUS_TONE[s.original_status]}>
+        {ORIGINAL_STATUS_LABEL[s.original_status]}
+      </StatusBadge>
+    </>
   );
+}
+
+/** Waktu tiba; bila belum tiba, admin langsung bisa menandainya dari sel ini. */
+function ArrivalCell({ s, canManage }: { s: ShipmentRow; canManage: boolean }) {
+  if (s.arrival_at) return <>{formatWib(s.arrival_at)}</>;
+  if (canManage) return <MarkArrivedButton shipment={s} />;
+  return <span className="text-muted-foreground">Belum tiba</span>;
 }
 
 type Aksi = { canManage: boolean; canLink: boolean; isAdmin: boolean };
 
-function ShipmentCard({ s, aksi }: { s: ShipmentRow; aksi: Aksi }) {
+/** Baris resi di HP: identitas dan status di atas, rincian sebagai teks abu, aksi di bawah. */
+function ShipmentItem({ s, aksi }: { s: ShipmentRow; aksi: Aksi }) {
+  const showLink = aksi.canLink && s.photo_status !== "DITERIMA";
+  const showArrive = aksi.canManage && !s.arrival_at;
   return (
-    <li data-resi={s.no_resi} className="glass space-y-3 rounded-xl p-4">
-      <div className="flex items-start justify-between gap-3">
+    <li data-resi={s.no_resi} className="space-y-2 px-4 py-3.5">
+      <div className="flex items-center justify-between gap-3">
         <ResiCode s={s} />
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
           {s.jumlah_koli} koli
         </span>
       </div>
       <div className="min-w-0">
-        <div className="font-medium">{s.customer}</div>
-        <div className="text-sm text-muted-foreground">{s.alamat}</div>
+        <div className="truncate font-medium">{s.customer}</div>
+        <div className="truncate text-sm text-muted-foreground">{s.alamat}</div>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        <StatusBadge tone={PHOTO_STATUS_TONE[s.photo_status]}>
-          Foto: {PHOTO_STATUS_LABEL[s.photo_status]}
-        </StatusBadge>
-        <StatusBadge tone={ORIGINAL_STATUS_TONE[s.original_status]}>
-          {ORIGINAL_STATUS_LABEL[s.original_status]}
-        </StatusBadge>
+        <StatusBadges s={s} />
       </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+      <dl className="space-y-0.5 text-xs text-muted-foreground">
         <div>
-          <dt className="text-xs text-muted-foreground">Sopir</dt>
+          <dt className="sr-only">Sopir</dt>
           <dd>
-            <DriverText s={s} />
+            {s.driver ? `${s.driver.nama} · ${s.vendor?.nama ?? "Uniair"}` : "Belum ada sopir"}
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-muted-foreground">Tiba</dt>
+          <dt className="sr-only">Tiba dan CS</dt>
           <dd className="tabular-nums">
-            <ArrivalText s={s} />
+            {s.arrival_at ? `Tiba ${formatWib(s.arrival_at)}` : "Belum tiba"} · CS:{" "}
+            {s.cs?.nama || s.cs?.email || "—"}
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-muted-foreground">TI / Job</dt>
-          <dd className="font-mono text-xs">
-            {s.no_ti ?? "—"} / {s.no_job ?? "—"}
+          <dt className="sr-only">TI / Job</dt>
+          <dd className="font-mono">
+            {s.no_ti ?? "—"} · {s.no_job ?? "—"}
           </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">CS</dt>
-          <dd>{s.cs?.nama || s.cs?.email || "—"}</dd>
         </div>
       </dl>
-      {aksi.canLink && s.photo_status !== "DITERIMA" && (
-        <TautanDialog shipment={s} isAdmin={aksi.isAdmin} />
+      {(showLink || showArrive) && (
+        <div className="flex gap-2 pt-1">
+          {showLink && (
+            <TautanDialog shipment={s} isAdmin={aksi.isAdmin} triggerClassName="h-11 flex-1" />
+          )}
+          {showArrive && <MarkArrivedButton shipment={s} className="h-11 flex-1" />}
+        </div>
       )}
-      {aksi.canManage && !s.arrival_at && <MarkArrivedButton shipment={s} block />}
     </li>
   );
 }
 
-function MarkArrivedButton({ shipment, block }: { shipment: ShipmentRow; block?: boolean }) {
+function MarkArrivedButton({ shipment, className }: { shipment: ShipmentRow; className?: string }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
 
@@ -357,10 +363,10 @@ function MarkArrivedButton({ shipment, block }: { shipment: ShipmentRow; block?:
     <AlertDialog>
       <AlertDialogTrigger asChild>
         <Button
-          size={block ? "default" : "sm"}
+          size="sm"
           variant="outline"
           disabled={busy}
-          className={block ? "h-11 w-full bg-white/70" : "bg-white/70"}
+          className={cn("bg-white/70", className)}
         >
           {busy ? <Loader2 className="animate-spin" /> : <MapPinCheck />}
           Tandai tiba
