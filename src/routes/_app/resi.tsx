@@ -18,7 +18,7 @@ import { ResiDetail } from "@/components/resi/detail-panel";
 import { ImportDialog } from "@/components/resi/import-dialog";
 import { MarkArrivedButton } from "@/components/resi/mark-arrived";
 import { TautanDialog } from "@/components/resi/tautan-dialog";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { errorMessage, formatWib, hasAnyRole, meQuery } from "@/lib/session";
 import {
   ORIGINAL_STATUS_LABEL,
@@ -68,7 +68,8 @@ type Aksi = { canManage: boolean; canLink: boolean; isAdmin: boolean };
 function ResiPage() {
   const { data: me } = useQuery(meQuery());
   const shipments = useQuery(shipmentsQuery());
-  const isMobile = useIsMobile();
+  // Tabel butuh ~1200px; di bawah itu kartu, supaya tidak ada tabel yang harus digeser ke samping.
+  const tampilTabel = useMediaQuery("(min-width: 1280px)");
   const { resi: selectedResi } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const [q, setQ] = useState("");
@@ -120,8 +121,8 @@ function ResiPage() {
 
       {shipments.data && <Ringkasan all={all} />}
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="relative w-full lg:max-w-sm">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="relative w-full xl:max-w-sm">
           <Search
             aria-hidden
             className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -137,7 +138,7 @@ function ResiPage() {
         <div
           role="group"
           aria-label="Saring status"
-          className="glass flex gap-1 overflow-x-auto rounded-xl p-1"
+          className="glass grid grid-cols-2 gap-1 rounded-xl p-1 sm:flex sm:flex-wrap sm:self-start"
         >
           {FILTERS.map((f) => (
             <button
@@ -145,7 +146,7 @@ function ResiPage() {
               type="button"
               aria-pressed={filter === f.key}
               onClick={() => setFilter(f.key)}
-              className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-3.5 text-sm text-muted-foreground transition-colors not-aria-pressed:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-white/90 aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]"
+              className="flex h-10 shrink-0 items-center justify-between gap-2 rounded-lg px-3.5 first:col-span-2 sm:h-9 sm:justify-start text-sm text-muted-foreground transition-colors not-aria-pressed:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-white/90 aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]"
             >
               {f.label}
               <span className="tabular-nums text-muted-foreground">{counts[f.key]}</span>
@@ -171,8 +172,8 @@ function ResiPage() {
             {q || filter !== "semua" ? "Tidak ada resi yang cocok." : "Belum ada resi."}
           </p>
         </div>
-      ) : isMobile ? (
-        <ul className="space-y-2">
+      ) : !tampilTabel ? (
+        <ul className="grid gap-2 md:grid-cols-2">
           {rows.map((s) => (
             <ShipmentItem key={s.id} s={s} aksi={aksi} />
           ))}
@@ -244,91 +245,98 @@ function ResiTable({
 }) {
   const navigate = useNavigate({ from: Route.fullPath });
   return (
-    <div className="overflow-x-auto rounded-2xl bg-black/[0.035] px-2 pb-1 pt-3">
-      <table className="w-full border-separate border-spacing-y-1.5 text-sm">
-        <thead>
-          <tr>
-            <th className={rowTh}>No resi</th>
-            <th className={rowTh}>Customer</th>
-            <th className={cn(rowTh, "text-right")}>Koli</th>
-            <th className={rowTh}>Sopir</th>
-            <th className={rowTh}>CS</th>
-            <th className={rowTh}>Tiba</th>
-            <th className={rowTh}>Status</th>
-            <th className={rowTh}>
-              <span className="sr-only">Aksi</span>
-            </th>
+    <RowTable>
+      <thead>
+        <tr>
+          <th className={rowTh}>No resi</th>
+          <th className={rowTh}>Customer</th>
+          <th className={cn(rowTh, "text-right")}>Koli</th>
+          <th className={rowTh}>Sopir</th>
+          <th className={rowTh}>CS</th>
+          <th className={rowTh}>Tiba</th>
+          <th className={rowTh}>Status</th>
+          <th className={rowTh}>
+            <span className="sr-only">Aksi</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((s) => (
+          <tr
+            key={s.id}
+            data-resi={s.no_resi}
+            data-selected={selected === s.no_resi || undefined}
+            onClick={(e) => {
+              // Klik pada tombol/tautan di baris, atau di dialog yang dirender lewat portal
+              // (event React tetap menggelembung ke sini), tidak ikut membuka detail.
+              const t = e.target as HTMLElement;
+              if (!e.currentTarget.contains(t) || t.closest("a,button")) return;
+              navigate({ search: { resi: s.no_resi } });
+            }}
+            className={cn(rowTr, "cursor-pointer data-selected:[&>td]:bg-primary/[0.06]")}
+          >
+            <td className={cn(rowTd, "max-w-60 break-all")}>
+              <ResiLink s={s} />
+              <div className="mt-0.5 font-mono text-xs text-muted-foreground">
+                {s.no_ti ?? "—"} · {s.no_job ?? "—"}
+              </div>
+            </td>
+            <td className={cn(rowTd, "min-w-48 max-w-64")}>
+              <div className="truncate font-medium" title={s.customer}>
+                {s.customer}
+              </div>
+              <div className="truncate text-xs text-muted-foreground" title={s.alamat}>
+                {s.alamat}
+              </div>
+            </td>
+            <td className={cn(rowTd, "text-right tabular-nums")}>{s.jumlah_koli}</td>
+            <td className={cn(rowTd, "whitespace-nowrap")}>
+              {s.driver ? (
+                <>
+                  <div>{s.driver.nama}</div>
+                  <div className="text-xs text-muted-foreground">{s.vendor?.nama ?? "Uniair"}</div>
+                </>
+              ) : (
+                <span className="text-muted-foreground">Belum ada sopir</span>
+              )}
+            </td>
+            <td className={cn(rowTd, "whitespace-nowrap")}>
+              {s.cs?.nama || s.cs?.email || <span className="text-muted-foreground">—</span>}
+            </td>
+            <td className={cn(rowTd, "whitespace-nowrap tabular-nums")}>
+              {s.arrival_at ? (
+                <WaktuDuaBaris iso={s.arrival_at} />
+              ) : aksi.canManage ? (
+                <MarkArrivedButton shipment={s} />
+              ) : (
+                <span className="text-muted-foreground">Belum tiba</span>
+              )}
+            </td>
+            <td className={rowTd}>
+              <div className="flex flex-col items-start gap-1">
+                <StatusBadges s={s} />
+              </div>
+            </td>
+            <td className={cn(rowTd, "w-0 whitespace-nowrap text-right")}>
+              {aksi.canLink && s.photo_status !== "DITERIMA" && (
+                <TautanDialog shipment={s} isAdmin={aksi.isAdmin} />
+              )}
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {rows.map((s) => (
-            <tr
-              key={s.id}
-              data-resi={s.no_resi}
-              data-selected={selected === s.no_resi || undefined}
-              onClick={(e) => {
-                // Klik pada tombol/tautan di baris, atau di dialog yang dirender lewat portal
-                // (event React tetap menggelembung ke sini), tidak ikut membuka detail.
-                const t = e.target as HTMLElement;
-                if (!e.currentTarget.contains(t) || t.closest("a,button")) return;
-                navigate({ search: { resi: s.no_resi } });
-              }}
-              className={cn(rowTr, "cursor-pointer data-selected:[&>td]:bg-primary/[0.06]")}
-            >
-              <td className={cn(rowTd, "whitespace-nowrap")}>
-                <ResiLink s={s} />
-                <div className="mt-0.5 font-mono text-xs text-muted-foreground">
-                  {s.no_ti ?? "—"} · {s.no_job ?? "—"}
-                </div>
-              </td>
-              <td className={cn(rowTd, "min-w-48 max-w-64")}>
-                <div className="truncate font-medium" title={s.customer}>
-                  {s.customer}
-                </div>
-                <div className="truncate text-xs text-muted-foreground" title={s.alamat}>
-                  {s.alamat}
-                </div>
-              </td>
-              <td className={cn(rowTd, "text-right tabular-nums")}>{s.jumlah_koli}</td>
-              <td className={cn(rowTd, "whitespace-nowrap")}>
-                {s.driver ? (
-                  <>
-                    <div>{s.driver.nama}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {s.vendor?.nama ?? "Uniair"}
-                    </div>
-                  </>
-                ) : (
-                  <span className="text-muted-foreground">Belum ada sopir</span>
-                )}
-              </td>
-              <td className={cn(rowTd, "whitespace-nowrap")}>
-                {s.cs?.nama || s.cs?.email || <span className="text-muted-foreground">—</span>}
-              </td>
-              <td className={cn(rowTd, "whitespace-nowrap tabular-nums")}>
-                {s.arrival_at ? (
-                  formatWib(s.arrival_at)
-                ) : aksi.canManage ? (
-                  <MarkArrivedButton shipment={s} />
-                ) : (
-                  <span className="text-muted-foreground">Belum tiba</span>
-                )}
-              </td>
-              <td className={rowTd}>
-                <div className="flex flex-col items-start gap-1">
-                  <StatusBadges s={s} />
-                </div>
-              </td>
-              <td className={cn(rowTd, "w-0 whitespace-nowrap text-right")}>
-                {aksi.canLink && s.photo_status !== "DITERIMA" && (
-                  <TautanDialog shipment={s} isAdmin={aksi.isAdmin} />
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </RowTable>
+  );
+}
+
+/** "08 Des 2026" di atas "22.43 WIB": kolom Tiba jadi sempit tanpa memotong teks. */
+function WaktuDuaBaris({ iso }: { iso: string }) {
+  const [tanggal, jam] = formatWib(iso).split(", ");
+  return (
+    <>
+      <div>{tanggal}</div>
+      {jam && <div className="text-xs text-muted-foreground">{jam}</div>}
+    </>
   );
 }
 
