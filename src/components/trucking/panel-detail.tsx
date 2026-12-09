@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, ImageOff, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   EXCEPTION_STATUS_TONE,
   formatLama,
   formatLokasi,
+  gabungDetail,
   fotoPodQuery,
   labelKertasAsli,
   labelSopir,
@@ -50,9 +51,10 @@ export type KonteksAksi = {
   memuat: boolean;
 };
 
-export type RenderAksi = (ctx: KonteksAksi) => ReactNode;
+/** Tautan bukti berumur 300 detik; dibuang sedikit lebih awal. */
+const BUKTI_UMUR_MS = 280_000;
 
-const KOSONG: DetailPod = { pods: [], reviews: [], pengecualian: [], tautan: [] };
+export type RenderAksi = (ctx: KonteksAksi) => ReactNode;
 
 export function PanelDetail({
   row,
@@ -114,7 +116,7 @@ function IsiPanel({
   const [pilihan, setPilihan] = useState<string | null>(null);
 
   const detail: DetailPod = useMemo(
-    () => ({ pods: foto.data ?? [], ...(riwayat.data ?? { ...KOSONG }) }),
+    () => gabungDetail(foto.data, riwayat.data),
     [foto.data, riwayat.data],
   );
   const terbaru = detail.pods[0] ?? null;
@@ -430,13 +432,24 @@ function KeputusanVersi({
   );
 }
 
-function PengecualianItem({ e }: { e: PengecualianRow }) {
+export function PengecualianItem({ e }: { e: PengecualianRow }) {
   const pemutus = pemutusPengecualian(e, e.diputuskan_nama);
   const [bukti, setBukti] = useState<{ url: string | null; galat: string | null; muat: boolean }>({
     url: null,
     galat: null,
     muat: false,
   });
+
+  // Tautan bukti berlaku 300 detik. Sebelum habis (atau bila gambar gagal dimuat) tautan dibuang
+  // dan tombol untuk meminta tautan baru muncul lagi.
+  useEffect(() => {
+    if (!bukti.url) return;
+    const t = setTimeout(
+      () => setBukti({ url: null, galat: "Tautan bukti sudah kedaluwarsa.", muat: false }),
+      BUKTI_UMUR_MS,
+    );
+    return () => clearTimeout(t);
+  }, [bukti.url]);
 
   async function lihatBukti() {
     setBukti({ url: null, galat: null, muat: true });
@@ -475,6 +488,13 @@ function PengecualianItem({ e }: { e: PengecualianRow }) {
                 src={bukti.url}
                 alt="Bukti pengganti cap"
                 className="max-h-48 rounded-md border border-border"
+                onError={() =>
+                  setBukti({
+                    url: null,
+                    galat: "Bukti tidak dapat dimuat atau tautannya kedaluwarsa.",
+                    muat: false,
+                  })
+                }
               />
               <span className="mt-1 inline-flex items-center gap-1 text-xs text-info">
                 Buka ukuran penuh <ExternalLink aria-hidden className="size-3" />
@@ -489,7 +509,7 @@ function PengecualianItem({ e }: { e: PengecualianRow }) {
               onClick={lihatBukti}
             >
               {bukti.muat && <Loader2 className="animate-spin" />}
-              Lihat bukti pengganti
+              {bukti.galat ? "Muat ulang bukti" : "Lihat bukti pengganti"}
             </Button>
           )}
           {bukti.galat && (

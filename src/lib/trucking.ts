@@ -340,6 +340,24 @@ export type DetailPod = {
   tautan: TautanRow[];
 };
 
+export const DETAIL_KOSONG: DetailPod = { pods: [], reviews: [], pengecualian: [], tautan: [] };
+
+/**
+ * Gabungkan foto (pod-staf) dan riwayat (tabel). Keduanya independen: foto yang sudah dimuat
+ * tetap tampil walau riwayat masih dimuat atau gagal, dan sebaliknya.
+ */
+export function gabungDetail(
+  foto: PodDetailFoto[] | undefined,
+  riwayat: Omit<DetailPod, "pods"> | undefined,
+): DetailPod {
+  return {
+    reviews: riwayat?.reviews ?? DETAIL_KOSONG.reviews,
+    pengecualian: riwayat?.pengecualian ?? DETAIL_KOSONG.pengecualian,
+    tautan: riwayat?.tautan ?? DETAIL_KOSONG.tautan,
+    pods: foto ?? DETAIL_KOSONG.pods,
+  };
+}
+
 /** Galat dari Edge Function: pesan Indonesia ada di body `error`. */
 export async function pesanGalatFungsi(error: unknown): Promise<string> {
   if (

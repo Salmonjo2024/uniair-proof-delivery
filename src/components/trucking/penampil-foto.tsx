@@ -83,7 +83,9 @@ function HalamanFoto({
   const [asli, setAsli] = useState<{ w: number; h: number } | null>(null);
   const [skala, setSkala] = useState(1);
   const [putar, setPutar] = useState(0);
-  const [gagal, setGagal] = useState(false);
+  // Kegagalan dicatat per tautan: tautan baru dari muat ulang (signed URL baru) langsung dicoba lagi.
+  const [urlGagal, setUrlGagal] = useState<string | null>(null);
+  const gagal = urlGagal !== null && urlGagal === file.signed_url;
 
   useLayoutEffect(() => {
     const el = viewport.current;
@@ -238,7 +240,7 @@ function HalamanFoto({
                 h: e.currentTarget.naturalHeight || 1,
               })
             }
-            onError={() => setGagal(true)}
+            onError={() => setUrlGagal(file.signed_url)}
             className="absolute left-1/2 top-1/2 max-w-none select-none"
             style={{
               width: w,

@@ -4,6 +4,7 @@ import {
   cariAntrean,
   formatLama,
   formatLokasi,
+  gabungDetail,
   hitungFilter,
   labelKertasAsli,
   labelSopir,
@@ -227,5 +228,30 @@ describe("lokasi", () => {
     expect(bacaLokasi(null)).toBeNull();
     expect(bacaLokasi({ lat: "x", lng: 2 })).toBeNull();
     expect(bacaLokasi({ lat: null, lng: null })).toBeNull();
+  });
+});
+
+describe("gabungDetail", () => {
+  const foto = [{ id: "p1", versi: 1 }] as unknown as Parameters<typeof gabungDetail>[0];
+  const riwayat = {
+    reviews: [],
+    pengecualian: [],
+    tautan: [{ id: "l1", saluran: null, versi: 1 }],
+  };
+
+  it("foto yang sudah dimuat tidak hilang saat riwayat masih dimuat atau gagal", () => {
+    const d = gabungDetail(foto, undefined);
+    expect(d.pods).toHaveLength(1);
+    expect(d.reviews).toEqual([]);
+  });
+  it("riwayat tetap ada saat foto belum ada", () => {
+    const d = gabungDetail(undefined, riwayat);
+    expect(d.pods).toEqual([]);
+    expect(d.tautan).toHaveLength(1);
+  });
+  it("keduanya tersedia", () => {
+    const d = gabungDetail(foto, riwayat);
+    expect(d.pods).toHaveLength(1);
+    expect(d.tautan).toHaveLength(1);
   });
 });

@@ -64,6 +64,18 @@ async function unggah(sesi, kiriman, halaman, bytes) {
   return r.status;
 }
 
+// Batas OTP per IP (60/jam) dipakai bersama seluruh uji. Skrip ini tidak menghapus baris milik
+// orang lain: ia memotret baris otp_ip:% sebelum jalan dan, di akhir, mengembalikan hanya baris
+// yang berubah karena panggilan kirim_otp miliknya sendiri.
+const snapshotOtp = async () =>
+  new Map(
+    (
+      (await service.from("rate_limits").select("kunci,jendela,jumlah").like("kunci", "otp_ip:%"))
+        .data ?? []
+    ).map((r) => [`${r.kunci}|${r.jendela}`, r]),
+  );
+const otpSebelum = await snapshotOtp();
+
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_EXE });
 try {
   const { data: cs } = await service
@@ -132,7 +144,6 @@ try {
         body: JSON.stringify({ shipment_id: id }),
       });
       const token = String((await tr.json()).url).split("/p/")[1];
-      await service.from("rate_limits").delete().like("kunci", "otp_ip:%");
       const ko = await sopir("kirim_otp", { token });
       if (ko.status !== 200)
         throw new Error("kirim_otp " + ko.status + " " + JSON.stringify(ko.body));
@@ -449,6 +460,19 @@ try {
     .from("shipments")
     .select("id", { count: "exact", head: true })
     .like("no_resi", `${PREFIX}%`);
+  // Kembalikan hitungan rate limit OTP ke kondisi sebelum skrip (hanya baris yang berubah).
+  const otpSesudah = await snapshotOtp();
+  for (const [k, r] of otpSesudah) {
+    const awal = otpSebelum.get(k);
+    if (!awal)
+      await service.from("rate_limits").delete().eq("kunci", r.kunci).eq("jendela", r.jendela);
+    else if (awal.jumlah !== r.jumlah)
+      await service
+        .from("rate_limits")
+        .update({ jumlah: awal.jumlah })
+        .eq("kunci", r.kunci)
+        .eq("jendela", r.jendela);
+  }
   console.log(`pembersihan: ${count} resi uji tersisa`);
 }
 const failed = results.filter((r) => !r.ok).length;
