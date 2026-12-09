@@ -5,7 +5,7 @@ import { BrandMark } from "@/components/app/brand-mark";
 /** Kerangka halaman sopir: mobile-first (360-430 px), teks minimal 14 px, tombol minimal 48 px. */
 export function SopirShell({ children, online }: { children: ReactNode; online: boolean }) {
   return (
-    <div className="bg-app flex min-h-dvh flex-col text-[15px]">
+    <div className="bg-app relative flex min-h-dvh flex-col text-[15px]">
       <header className="glass-nav sticky top-0 z-30 text-navy-foreground">
         <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
           <BrandMark />
@@ -21,7 +21,9 @@ export function SopirShell({ children, online }: { children: ReactNode; online: 
           </div>
         )}
       </header>
-      <main className="mx-auto w-full max-w-md flex-1 space-y-4 px-4 py-5">{children}</main>
+      <main className="relative mx-auto w-full max-w-md flex-1 space-y-4 px-4 py-5">
+        {children}
+      </main>
     </div>
   );
 }
