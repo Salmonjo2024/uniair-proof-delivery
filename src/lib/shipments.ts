@@ -52,6 +52,45 @@ export type ShipmentRow = Awaited<
   ReturnType<NonNullable<ReturnType<typeof shipmentsQuery>["queryFn"]>>
 >[number];
 
+/**
+ * Rincian satu resi untuk panel detail: HP sopir, riwayat POD dan keputusannya, kertas asli,
+ * dan tautan unggah. RLS tetap berlaku: koordinator vendor tidak melihat POD, jadi daftarnya
+ * bisa kosong.
+ */
+export const shipmentDetailQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["shipments", "detail", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("shipments")
+        .select(
+          "id,driver:drivers(hp),pods(id,versi,status,uploaded_at,nama_penerima,pod_reviews(keputusan,alasan_tolak,created_at)),pod_originals(diterima_at,penerima),pod_upload_links(status,expires_at,created_at)",
+        )
+        .eq("id", id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return null;
+      const pod = [...data.pods].sort((a, b) => b.versi - a.versi)[0] ?? null;
+      const review = pod
+        ? ([...pod.pod_reviews].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null)
+        : null;
+      const link =
+        [...data.pod_upload_links].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ??
+        null;
+      return {
+        hp: data.driver?.hp ?? null,
+        pod,
+        review,
+        original: data.pod_originals,
+        link,
+      };
+    },
+  });
+
+export type ShipmentDetail = NonNullable<
+  Awaited<ReturnType<NonNullable<ReturnType<typeof shipmentDetailQuery>["queryFn"]>>>
+>;
+
 export const vendorsQuery = () =>
   queryOptions({
     queryKey: ["vendors"],

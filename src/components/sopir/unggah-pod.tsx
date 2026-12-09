@@ -235,7 +235,7 @@ export function UnggahPod({
                     {i + 1}
                   </span>
                   {f.sumber === "galeri" && (
-                    <span className="absolute right-1 top-1 rounded bg-white/90 px-1.5 text-[11px] text-navy">
+                    <span className="absolute right-1 top-1 rounded glass-row px-1.5 text-[11px] text-navy">
                       galeri
                     </span>
                   )}
@@ -250,7 +250,7 @@ export function UnggahPod({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-11 flex-1 bg-white/70 px-0"
+                    className="h-11 flex-1 glass-row px-0"
                     onClick={() => ulangi(i)}
                     aria-label={`Ulangi foto halaman ${i + 1}`}
                   >
@@ -259,7 +259,7 @@ export function UnggahPod({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-11 flex-1 bg-white/70 px-0 text-destructive hover:text-destructive"
+                    className="h-11 flex-1 glass-row px-0 text-destructive hover:text-destructive"
                     onClick={() => setFoto((l) => l.filter((x) => x.id !== f.id))}
                     aria-label={`Hapus foto halaman ${i + 1}`}
                   >
@@ -283,7 +283,7 @@ export function UnggahPod({
         <Button
           type="button"
           variant="outline"
-          className="h-12 w-full bg-white/70"
+          className="h-12 w-full glass-row"
           onClick={() => galeriRef.current?.click()}
           disabled={memproses || foto.length >= MAKS_HALAMAN}
         >
@@ -327,7 +327,7 @@ export function UnggahPod({
 
         <fieldset className="space-y-2">
           <legend className="sr-only">Tanda tangan dan cap</legend>
-          <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border bg-white/70 p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+          <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border glass-row p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
             <input
               type="checkbox"
               className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]"
@@ -343,7 +343,7 @@ export function UnggahPod({
               POD sudah ditandatangani dan dicap perusahaan penerima
             </span>
           </label>
-          <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border bg-white/70 p-3 has-[:checked]:border-warning has-[:checked]:bg-warning/5">
+          <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border glass-row p-3 has-[:checked]:border-warning has-[:checked]:bg-warning/5">
             <input
               type="checkbox"
               className="mt-0.5 size-5 shrink-0 accent-[var(--warning)]"
@@ -410,7 +410,7 @@ export function UnggahPod({
             <Button
               type="button"
               variant="outline"
-              className="h-12 w-full bg-white/70"
+              className="h-12 w-full glass-row"
               onClick={mintaLokasi}
               disabled={lokasiStatus === "meminta"}
             >

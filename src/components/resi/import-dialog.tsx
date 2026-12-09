@@ -224,7 +224,7 @@ export function ImportDialog() {
             </p>
             <div className="max-h-80 overflow-y-auto rounded-lg border bg-white/60">
               <Table>
-                <TableHeader className="sticky top-0 bg-white/90 backdrop-blur">
+                <TableHeader className="sticky top-0 bg-card">
                   <TableRow>
                     <TableHead className="w-16">Baris</TableHead>
                     <TableHead>No resi</TableHead>

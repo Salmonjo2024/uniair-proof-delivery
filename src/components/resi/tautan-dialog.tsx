@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { errorMessage, formatWib } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import type { ShipmentRow } from "@/lib/shipments";
 
 async function pesanGagal(error: unknown): Promise<string> {
@@ -30,7 +31,15 @@ async function pesanGagal(error: unknown): Promise<string> {
 }
 
 /** Tautan unggah POD untuk sopir: terbitkan, salin, terbitkan ulang, cabut. */
-export function TautanDialog({ shipment, isAdmin }: { shipment: ShipmentRow; isAdmin: boolean }) {
+export function TautanDialog({
+  shipment,
+  isAdmin,
+  triggerClassName,
+}: {
+  shipment: ShipmentRow;
+  isAdmin: boolean;
+  triggerClassName?: string;
+}) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
@@ -103,7 +112,7 @@ export function TautanDialog({ shipment, isAdmin }: { shipment: ShipmentRow; isA
         <Button
           size="sm"
           variant="outline"
-          className="bg-white/70"
+          className={cn("glass-row", triggerClassName)}
           disabled={!shipment.driver}
           title={shipment.driver ? undefined : "Resi belum punya sopir"}
         >
