@@ -51,6 +51,7 @@ const HP = "+628000000001";
 const PENYEDIA_BELUM = "penyedia belum dikonfigurasi";
 const kunci = (n: string) => `uji-t4k:${STAMP}:${n}`;
 const menitLalu = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+const menitNanti = (m: number) => menitLalu(-m);
 
 const ids: Record<string, string> = {};
 let driverId = "";
@@ -140,10 +141,16 @@ beforeAll(async () => {
   await buatResi("asli", `${PREFIX}asli`, { is_sample: false });
   await buatResi("lindung", `${PREFIX_LINDUNG}lindung`, { no_ti: "TI-UJI-T4K" });
 
-  // WhatsApp tertahan lebih dari 10 menit (belum jatuh tempo kirim): harus mendapat cadangan SMS.
+  // WhatsApp yang belum terkirim lebih dari 10 menit dan jatuh tempo: mendapat SMS cadangan dan
+  // dipensiunkan (tidak pernah dikirim lewat WhatsApp lagi).
   await sisip("wa-tertahan", "asli", "whatsapp", {
     created_at: menitLalu(11),
-    next_attempt_at: new Date(Date.now() + 3600_000).toISOString(),
+    next_attempt_at: menitLalu(0.1),
+  });
+  // WhatsApp lama yang sedang diklaim pengirim lain (sewa belum habis): tidak disentuh cadangan.
+  await sisip("wa-sedang", "asli", "whatsapp", {
+    created_at: menitLalu(11),
+    next_attempt_at: menitNanti(60),
   });
   // WhatsApp baru yang jatuh tempo: adapter whatsapp tanpa kredensial -> gagal.
   await sisip("wa-baru", "asli", "whatsapp", { next_attempt_at: menitLalu(0.1) });
@@ -187,6 +194,23 @@ describe("Penjadwal: rahasia", () => {
     });
     expect(res.status).toBe(405);
     await res.body?.cancel();
+  });
+});
+
+describe("Cadangan SMS: WhatsApp yang belum lewat batas", () => {
+  it("WhatsApp antre yang lebih muda dari wa_fallback_minutes tidak mendapat SMS", async () => {
+    await sisip("wa-muda", "asli", "whatsapp", {
+      created_at: menitLalu(2),
+      next_attempt_at: menitLalu(0.1),
+    });
+    const { error } = await service.rpc("pengirim_cadangan_sms");
+    expect(error).toBeNull();
+    expect(await baris(`${kunci("wa-muda")}:sms`)).toEqual([]);
+    expect((await baris(kunci("wa-muda")))[0]).toMatchObject({
+      status: "antre",
+      upaya: 0,
+      error: null,
+    });
   });
 });
 
@@ -277,8 +301,16 @@ describe("Penjadwal: putaran dengan rahasia benar", () => {
   });
 
   it("cadangan SMS tepat satu untuk WhatsApp tertahan > 10 menit dan WhatsApp yang gagal", async () => {
-    const tertahan = (await baris(kunci("wa-tertahan")))[0]!;
-    expect(tertahan).toMatchObject({ status: "antre", upaya: 0, error: null });
+    // WhatsApp yang digantikan SMS final: tidak bisa diklaim atau dikirim lagi.
+    expect((await baris(kunci("wa-tertahan")))[0]).toMatchObject({
+      status: "gagal",
+      error: "Digantikan SMS",
+      next_attempt_at: null,
+      sent_at: null,
+      upaya: 0,
+    });
+    expect((await baris(kunci("wa-sedang")))[0]).toMatchObject({ status: "antre", upaya: 0 });
+    expect(await baris(`${kunci("wa-sedang")}:sms`)).toEqual([]);
     for (const n of ["wa-tertahan", "wa-baru"]) {
       const sms = await baris(`${kunci(n)}:sms`);
       expect(sms).toHaveLength(1);
@@ -318,9 +350,44 @@ describe("Penjadwal: putaran dengan rahasia benar", () => {
       .select("versi")
       .eq("shipment_id", ids["tautan"]!);
     expect(links).toEqual([{ versi: 1 }]);
-    for (const n of ["wa-tertahan", "wa-baru"]) {
+    for (const n of ["wa-tertahan", "wa-baru", "wa-muda"]) {
       expect(await baris(`${kunci(n)}:sms`)).toHaveLength(1);
     }
+    expect(await baris(`${kunci("wa-sedang")}:sms`)).toEqual([]);
+  });
+
+  it("percobaan ulang WhatsApp tidak melewati batas cadangan SMS", async () => {
+    // Sewa 5 menit ke depan: pengirim dan cadangan tidak menyentuhnya sebelum ditandai.
+    await sisip("wa-lewat", "asli", "whatsapp", {
+      created_at: menitLalu(11),
+      next_attempt_at: menitNanti(5),
+      upaya: 1,
+    });
+    await sisip("wa-batas", "asli", "whatsapp", {
+      created_at: menitLalu(7),
+      next_attempt_at: menitNanti(5),
+      upaya: 1,
+    });
+    for (const n of ["wa-lewat", "wa-batas"]) {
+      const id = (await baris(kunci(n)))[0]!.id;
+      const { error } = await service.rpc("pengirim_tandai", {
+        _id: id,
+        _ok: false,
+        _error: "galat sementara",
+        _ulang_detik: 300,
+      });
+      expect(error).toBeNull();
+    }
+    // Sudah lewat 10 menit: tidak dicoba ulang lewat WhatsApp (final, lalu dicadangkan SMS).
+    expect((await baris(kunci("wa-lewat")))[0]).toMatchObject({
+      status: "gagal",
+      error: "galat sementara",
+      next_attempt_at: null,
+    });
+    // Masih muda: dicoba ulang, paling lambat saat batas cadangan (created_at + 10 menit).
+    const batas = (await baris(kunci("wa-batas")))[0]!;
+    expect(batas).toMatchObject({ status: "antre", error: "galat sementara" });
+    expect(Date.parse(batas.next_attempt_at!)).toBe(Date.parse(batas.created_at) + 10 * 60_000);
   });
 
   it("OTP resi contoh lewat lapisan pesan: simulasi terkirim, jawaban sopir tetap", async () => {

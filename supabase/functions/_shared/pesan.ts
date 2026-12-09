@@ -103,12 +103,18 @@ async function kirimSatu(p: Pesan): Promise<HasilKirim> {
   }
 }
 
-async function tandai(db: SupabaseClient, id: string, hasil: HasilKirim): Promise<void> {
+// bolehUlang false: galat sementara pun langsung final (gagal), tanpa percobaan ulang.
+async function tandai(
+  db: SupabaseClient,
+  id: string,
+  hasil: HasilKirim,
+  bolehUlang = true,
+): Promise<void> {
   const { error } = await db.rpc("pengirim_tandai", {
     _id: id,
     _ok: hasil.ok,
     _error: hasil.ok ? null : hasil.error,
-    _ulang_detik: !hasil.ok && hasil.ulang ? 300 : null,
+    _ulang_detik: !hasil.ok && hasil.ulang && bolehUlang ? 300 : null,
   });
   if (error) throw new Error(`pengirim_tandai: ${error.message}`);
 }
@@ -193,15 +199,17 @@ async function antreDanKirim(
     is_sample: b.is_sample,
     mode,
   });
-  await tandai(db, data.id as string, hasil);
+  // Tanpa percobaan ulang: pesan segera (OTP) yang gagal tidak boleh terkirim belakangan, misalnya
+  // WhatsApp yang sudah digantikan SMS atau kode yang sudah kedaluwarsa.
+  await tandai(db, data.id as string, hasil, false);
   return hasil.ok;
 }
 
 /**
- * Mengirim satu pesan segera (OTP). Pesan dicatat di messages_outbox lalu dikirim lewat adapter.
- * WhatsApp yang gagal langsung dicadangkan dengan SMS (kunci '<kunci>:sms', kejadian sama), karena
- * pesan yang sudah gagal tidak akan terkirim dalam wa_fallback_minutes. Mengembalikan true bila salah
- * satu saluran berhasil.
+ * Mengirim satu pesan segera (OTP). Pesan dicatat di messages_outbox lalu dikirim lewat adapter,
+ * tanpa percobaan ulang. WhatsApp yang gagal (sudah final 'gagal', tidak akan dikirim lagi) langsung
+ * dicadangkan dengan SMS (kunci '<kunci>:sms', kejadian sama). Mengembalikan true bila salah satu
+ * saluran berhasil.
  */
 export async function kirimSegera(db: SupabaseClient, b: PesanBaru): Promise<boolean> {
   const mode: ModePesan = b.saluran === "simulasi" ? "simulasi" : "langsung";
