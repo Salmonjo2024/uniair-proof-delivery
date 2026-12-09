@@ -1,1 +1,25 @@
 project_id = "gnqzneoetfwjdekwobgk"
+
+[auth]
+additional_redirect_urls = ["https://ee215d01-5aa6-4360-9d06-982fee7178dd-thr*.lovableproject.com/**", "https://ee215d01-5aa6-4360-9d06-982fee7178dd.lovableproject.com/**", "https://id-preview*--ee215d01-5aa6-4360-9d06-982fee7178dd.lovable.app/**", "https://preview*--uniair-proof-delivery.lovable.app/**", "https://project--ee215d01-5aa6-4360-9d06-982fee7178dd-dev.lovable.app/**", "https://project--ee215d01-5aa6-4360-9d06-982fee7178dd.lovable.app/**", "https://uniair-proof-delivery.lovable.app/**", "http://localhost:8080/**"]
+site_url = "https://uniair-proof-delivery.lovable.app"
+enable_signup = false
+
+[auth.email]
+enable_confirmations = true
+max_frequency = "1m0s"
+otp_length = 8
+
+[auth.sms]
+enable_confirmations = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[db.pooler]
+default_pool_size = 15
+max_client_conn = 200
+
+[storage.vector]
+enabled = false

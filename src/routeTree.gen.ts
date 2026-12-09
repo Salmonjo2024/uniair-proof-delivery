@@ -10,33 +10,95 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AturSandiRouteImport } from './routes/atur-sandi'
+import { Route as MasukRouteImport } from './routes/masuk'
+import { Route as AppPenggunaRouteImport } from './routes/_app/pengguna'
+import { Route as AppResiRouteImport } from './routes/_app/resi'
+import { Route as AppVendorRouteImport } from './routes/_app/vendor'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AturSandiRoute = AturSandiRouteImport.update({
+  id: '/atur-sandi',
+  path: '/atur-sandi',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MasukRoute = MasukRouteImport.update({
+  id: '/masuk',
+  path: '/masuk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppPenggunaRoute = AppPenggunaRouteImport.update({
+  id: '/pengguna',
+  path: '/pengguna',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppResiRoute = AppResiRouteImport.update({
+  id: '/resi',
+  path: '/resi',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppVendorRoute = AppVendorRouteImport.update({
+  id: '/vendor',
+  path: '/vendor',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/atur-sandi': typeof AturSandiRoute
+  '/masuk': typeof MasukRoute
+  '/pengguna': typeof AppPenggunaRoute
+  '/resi': typeof AppResiRoute
+  '/vendor': typeof AppVendorRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/atur-sandi': typeof AturSandiRoute
+  '/masuk': typeof MasukRoute
+  '/pengguna': typeof AppPenggunaRoute
+  '/resi': typeof AppResiRoute
+  '/vendor': typeof AppVendorRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/atur-sandi': typeof AturSandiRoute
+  '/masuk': typeof MasukRoute
+  '/_app/pengguna': typeof AppPenggunaRoute
+  '/_app/resi': typeof AppResiRoute
+  '/_app/vendor': typeof AppVendorRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/atur-sandi' | '/masuk' | '/pengguna' | '/resi' | '/vendor'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/atur-sandi' | '/masuk' | '/pengguna' | '/resi' | '/vendor'
+  id:
+    | '__root__'
+    | '/'
+    | '/_app'
+    | '/atur-sandi'
+    | '/masuk'
+    | '/_app/pengguna'
+    | '/_app/resi'
+    | '/_app/vendor'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
+  AturSandiRoute: typeof AturSandiRoute
+  MasukRoute: typeof MasukRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +110,70 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/atur-sandi': {
+      id: '/atur-sandi'
+      path: '/atur-sandi'
+      fullPath: '/atur-sandi'
+      preLoaderRoute: typeof AturSandiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/masuk': {
+      id: '/masuk'
+      path: '/masuk'
+      fullPath: '/masuk'
+      preLoaderRoute: typeof MasukRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/pengguna': {
+      id: '/_app/pengguna'
+      path: '/pengguna'
+      fullPath: '/pengguna'
+      preLoaderRoute: typeof AppPenggunaRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/resi': {
+      id: '/_app/resi'
+      path: '/resi'
+      fullPath: '/resi'
+      preLoaderRoute: typeof AppResiRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/vendor': {
+      id: '/_app/vendor'
+      path: '/vendor'
+      fullPath: '/vendor'
+      preLoaderRoute: typeof AppVendorRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
+interface AppRouteChildren {
+  AppPenggunaRoute: typeof AppPenggunaRoute
+  AppResiRoute: typeof AppResiRoute
+  AppVendorRoute: typeof AppVendorRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppPenggunaRoute: AppPenggunaRoute,
+  AppResiRoute: AppResiRoute,
+  AppVendorRoute: AppVendorRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
+  AturSandiRoute: AturSandiRoute,
+  MasukRoute: MasukRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
