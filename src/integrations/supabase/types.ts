@@ -1011,6 +1011,15 @@ export type Database = {
         Args: { _kode: string; _simulasi?: boolean; _vars: Json }
         Returns: string
       }
+      laporan_pod: {
+        Args: {
+          _cs_id?: string
+          _dari: string
+          _sampai: string
+          _vendor_id?: string
+        }
+        Returns: Json
+      }
       mark_arrived: {
         Args: { _arrival_at?: string; _shipment_id: string }
         Returns: string
