@@ -28,6 +28,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { StatusBadge } from "@/components/app/status-badge";
 import { AddShipmentDialog } from "@/components/resi/add-dialog";
 import { ImportDialog } from "@/components/resi/import-dialog";
+import { TautanDialog } from "@/components/resi/tautan-dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { supabase } from "@/integrations/supabase/client";
 import { errorMessage, formatWib, hasAnyRole, meQuery } from "@/lib/session";
@@ -75,6 +76,9 @@ function ResiPage() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("semua");
   const canManage = hasAnyRole(me, ["admin", "admin_trucking"]);
+  const canLink = hasAnyRole(me, ["admin", "admin_trucking", "supervisor_cs", "cs"]);
+  const isAdmin = hasAnyRole(me, ["admin"]);
+  const aksi = { canManage, canLink, isAdmin };
 
   const all = useMemo(() => shipments.data ?? [], [shipments.data]);
   const counts = useMemo(
@@ -166,7 +170,7 @@ function ResiPage() {
       ) : isMobile ? (
         <ul className="space-y-3">
           {rows.map((s) => (
-            <ShipmentCard key={s.id} s={s} canManage={canManage} />
+            <ShipmentCard key={s.id} s={s} aksi={aksi} />
           ))}
         </ul>
       ) : (
@@ -183,7 +187,7 @@ function ResiPage() {
                   <TableHead>CS</TableHead>
                   <TableHead>Tiba</TableHead>
                   <TableHead>Status</TableHead>
-                  {canManage && <TableHead className="text-right">Aksi</TableHead>}
+                  {(canManage || canLink) && <TableHead className="text-right">Aksi</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -226,9 +230,14 @@ function ResiPage() {
                         </StatusBadge>
                       </div>
                     </TableCell>
-                    {canManage && (
+                    {(canManage || canLink) && (
                       <TableCell className="text-right">
-                        {!s.arrival_at && <MarkArrivedButton shipment={s} />}
+                        <div className="flex justify-end gap-1.5">
+                          {canLink && s.photo_status !== "DITERIMA" && (
+                            <TautanDialog shipment={s} isAdmin={isAdmin} />
+                          )}
+                          {canManage && !s.arrival_at && <MarkArrivedButton shipment={s} />}
+                        </div>
                       </TableCell>
                     )}
                   </TableRow>
@@ -273,7 +282,9 @@ function ArrivalText({ s }: { s: ShipmentRow }) {
   );
 }
 
-function ShipmentCard({ s, canManage }: { s: ShipmentRow; canManage: boolean }) {
+type Aksi = { canManage: boolean; canLink: boolean; isAdmin: boolean };
+
+function ShipmentCard({ s, aksi }: { s: ShipmentRow; aksi: Aksi }) {
   return (
     <li data-resi={s.no_resi} className="glass space-y-3 rounded-xl p-4">
       <div className="flex items-start justify-between gap-3">
@@ -318,7 +329,10 @@ function ShipmentCard({ s, canManage }: { s: ShipmentRow; canManage: boolean }) 
           <dd>{s.cs?.nama || s.cs?.email || "—"}</dd>
         </div>
       </dl>
-      {canManage && !s.arrival_at && <MarkArrivedButton shipment={s} block />}
+      {aksi.canLink && s.photo_status !== "DITERIMA" && (
+        <TautanDialog shipment={s} isAdmin={aksi.isAdmin} />
+      )}
+      {aksi.canManage && !s.arrival_at && <MarkArrivedButton shipment={s} block />}
     </li>
   );
 }

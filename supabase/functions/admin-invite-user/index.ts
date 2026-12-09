@@ -1,33 +1,10 @@
 // Undangan pengguna oleh admin. Pemanggil diverifikasi dari JWT-nya dan peran admin dicek
 // di tabel user_roles; undangan dan peran ditulis dengan service role yang hanya ada di sini.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { allowedOrigin, cors, json } from "../_shared/http.ts";
 
 const ROLES = ["admin", "supervisor_cs", "cs", "admin_trucking", "vendor_koordinator"] as const;
 type Role = (typeof ROLES)[number];
-
-const ALLOWED_ORIGINS = [
-  /^https:\/\/uniair-proof-delivery\.lovable\.app$/,
-  /^https:\/\/[a-z0-9-]+--uniair-proof-delivery\.lovable\.app$/,
-  /^https:\/\/[a-z0-9-]+--ee215d01-5aa6-4360-9d06-982fee7178dd(-dev)?\.lovable\.app$/,
-  /^https:\/\/ee215d01-5aa6-4360-9d06-982fee7178dd[a-z0-9-]*\.lovableproject\.com$/,
-  /^http:\/\/localhost:8080$/,
-];
-
-function cors(origin: string | null): Record<string, string> {
-  const allowed = origin && ALLOWED_ORIGINS.some((re) => re.test(origin)) ? origin : null;
-  return {
-    ...(allowed ? { "Access-Control-Allow-Origin": allowed, Vary: "Origin" } : {}),
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-  };
-}
-
-function json(body: unknown, status: number, origin: string | null) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...cors(origin), "Content-Type": "application/json" },
-  });
-}
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
@@ -83,8 +60,8 @@ Deno.serve(async (req) => {
     if (!vendor) return json({ error: "Vendor tidak ditemukan" }, 400, origin);
   }
 
-  const redirectTo =
-    origin && ALLOWED_ORIGINS.some((re) => re.test(origin)) ? `${origin}/atur-sandi` : undefined;
+  const allowed = allowedOrigin(origin);
+  const redirectTo = allowed ? `${allowed}/atur-sandi` : undefined;
   const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
     data: { nama },
     redirectTo,

@@ -16,6 +16,8 @@ import { Route as MasukRouteImport } from './routes/masuk'
 import { Route as AppPenggunaRouteImport } from './routes/_app/pengguna'
 import { Route as AppResiRouteImport } from './routes/_app/resi'
 import { Route as AppVendorRouteImport } from './routes/_app/vendor'
+import { Route as PIndexRouteImport } from './routes/p.index'
+import { Route as PTokenRouteImport } from './routes/p.$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -51,6 +53,16 @@ const AppVendorRoute = AppVendorRouteImport.update({
   path: '/vendor',
   getParentRoute: () => AppRoute,
 } as any)
+const PIndexRoute = PIndexRouteImport.update({
+  id: '/p/',
+  path: '/p/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PTokenRoute = PTokenRouteImport.update({
+  id: '/p/$token',
+  path: '/p/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -59,6 +71,8 @@ export interface FileRoutesByFullPath {
   '/pengguna': typeof AppPenggunaRoute
   '/resi': typeof AppResiRoute
   '/vendor': typeof AppVendorRoute
+  '/p/$token': typeof PTokenRoute
+  '/p/': typeof PIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -67,6 +81,8 @@ export interface FileRoutesByTo {
   '/pengguna': typeof AppPenggunaRoute
   '/resi': typeof AppResiRoute
   '/vendor': typeof AppVendorRoute
+  '/p/$token': typeof PTokenRoute
+  '/p': typeof PIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -77,12 +93,30 @@ export interface FileRoutesById {
   '/_app/pengguna': typeof AppPenggunaRoute
   '/_app/resi': typeof AppResiRoute
   '/_app/vendor': typeof AppVendorRoute
+  '/p/$token': typeof PTokenRoute
+  '/p/': typeof PIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/atur-sandi' | '/masuk' | '/pengguna' | '/resi' | '/vendor'
+  fullPaths:
+    | '/'
+    | '/atur-sandi'
+    | '/masuk'
+    | '/pengguna'
+    | '/resi'
+    | '/vendor'
+    | '/p/$token'
+    | '/p/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/atur-sandi' | '/masuk' | '/pengguna' | '/resi' | '/vendor'
+  to:
+    | '/'
+    | '/atur-sandi'
+    | '/masuk'
+    | '/pengguna'
+    | '/resi'
+    | '/vendor'
+    | '/p/$token'
+    | '/p'
   id:
     | '__root__'
     | '/'
@@ -92,6 +126,8 @@ export interface FileRouteTypes {
     | '/_app/pengguna'
     | '/_app/resi'
     | '/_app/vendor'
+    | '/p/$token'
+    | '/p/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -99,6 +135,8 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AturSandiRoute: typeof AturSandiRoute
   MasukRoute: typeof MasukRoute
+  PTokenRoute: typeof PTokenRoute
+  PIndexRoute: typeof PIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -152,6 +190,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVendorRouteImport
       parentRoute: typeof AppRoute
     }
+    '/p/': {
+      id: '/p/'
+      path: '/p'
+      fullPath: '/p/'
+      preLoaderRoute: typeof PIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/p/$token': {
+      id: '/p/$token'
+      path: '/p/$token'
+      fullPath: '/p/$token'
+      preLoaderRoute: typeof PTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -174,6 +226,8 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AturSandiRoute: AturSandiRoute,
   MasukRoute: MasukRoute,
+  PTokenRoute: PTokenRoute,
+  PIndexRoute: PIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

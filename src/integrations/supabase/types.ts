@@ -245,6 +245,7 @@ export type Database = {
           halaman: number
           id: string
           mime: string
+          peringatan: string[]
           pod_id: string
           storage_path: string
           sumber: Database["public"]["Enums"]["upload_source"]
@@ -256,6 +257,7 @@ export type Database = {
           halaman: number
           id?: string
           mime: string
+          peringatan?: string[]
           pod_id: string
           storage_path: string
           sumber: Database["public"]["Enums"]["upload_source"]
@@ -266,6 +268,7 @@ export type Database = {
           halaman?: number
           id?: string
           mime?: string
+          peringatan?: string[]
           pod_id?: string
           storage_path?: string
           sumber?: Database["public"]["Enums"]["upload_source"]
@@ -793,8 +796,13 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cabut_tautan_sopir: { Args: { _shipment_id: string }; Returns: undefined }
       create_shipment: { Args: { _row: Json }; Returns: string }
       create_vendor: { Args: { _nama: string }; Returns: string }
+      hit_rate_limit: {
+        Args: { _detik: number; _kunci: string; _maks: number }
+        Returns: boolean
+      }
       import_shipments: {
         Args: { _dry_run?: boolean; _rows: Json }
         Returns: Json
@@ -814,6 +822,42 @@ export type Database = {
       set_user_vendor: {
         Args: { _user_id: string; _vendor_id: string }
         Returns: undefined
+      }
+      sopir_buka: { Args: { _link_id: string; _versi: number }; Returns: Json }
+      sopir_kirim: {
+        Args: {
+          _alasan_tanpa_cap: string
+          _cap_tidak_tersedia: boolean
+          _catatan: string
+          _client_submission_id: string
+          _halaman: Json
+          _lokasi: Json
+          _nama_penerima: string
+          _session_hash: string
+        }
+        Returns: Json
+      }
+      sopir_otp_buat: {
+        Args: { _code_hash: string; _link_id: string; _versi: number }
+        Returns: Json
+      }
+      sopir_otp_cek: {
+        Args: {
+          _code_hash: string
+          _link_id: string
+          _session_hash: string
+          _versi: number
+        }
+        Returns: Json
+      }
+      sopir_sesi: { Args: { _session_hash: string }; Returns: Json }
+      sopir_status: { Args: { _session_hash: string }; Returns: Json }
+      terbitkan_tautan_sopir: {
+        Args: { _shipment_id: string; _ulang?: boolean }
+        Returns: {
+          link_id: string
+          versi: number
+        }[]
       }
     }
     Enums: {
