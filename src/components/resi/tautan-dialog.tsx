@@ -16,6 +16,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { errorMessage, formatWib } from "@/lib/session";
 import { bacaGalat } from "@/lib/aksi-pod";
 import { invalidasiPod } from "@/lib/trucking";
+import { cn } from "@/lib/utils";
 
 /** Resi yang dibutuhkan dialog: baris Data Resi (`ShipmentRow`) maupun baris antrean Trucking & POD. */
 export type TautanTarget = {
@@ -26,7 +27,15 @@ export type TautanTarget = {
 };
 
 /** Tautan unggah POD untuk sopir: terbitkan, salin, terbitkan ulang, cabut. */
-export function TautanDialog({ shipment, isAdmin }: { shipment: TautanTarget; isAdmin: boolean }) {
+export function TautanDialog({
+  shipment,
+  isAdmin,
+  triggerClassName,
+}: {
+  shipment: TautanTarget;
+  isAdmin: boolean;
+  triggerClassName?: string;
+}) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
@@ -99,7 +108,7 @@ export function TautanDialog({ shipment, isAdmin }: { shipment: TautanTarget; is
         <Button
           size="sm"
           variant="outline"
-          className="bg-white/70"
+          className={cn("glass-row", triggerClassName)}
           disabled={!shipment.driver}
           title={shipment.driver ? undefined : "Resi belum punya sopir"}
         >

@@ -271,7 +271,7 @@ function SopirPage() {
                 role="tab"
                 aria-selected={tab === key}
                 onClick={() => setTab(key)}
-                className="h-12 rounded-lg text-[15px] font-medium text-muted-foreground transition-colors aria-selected:bg-navy aria-selected:text-navy-foreground"
+                className="h-12 rounded-lg text-[15px] font-medium text-muted-foreground transition-colors not-aria-selected:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-white/90 aria-selected:text-foreground aria-selected:shadow-[0_1px_2px_oklch(0.2_0.02_260/0.08)]"
               >
                 {label}
               </button>

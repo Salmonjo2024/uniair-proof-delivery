@@ -4,18 +4,12 @@ import { useState } from "react";
 import { Loader2, Send, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/page-header";
+import { RowTable, rowTd, rowTh, rowTr } from "@/components/app/row-table";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
 import {
   ALL_ROLES,
@@ -96,7 +90,7 @@ function InviteForm() {
   return (
     <form
       onSubmit={submit}
-      className="glass grid gap-3 rounded-xl p-4 md:grid-cols-2 lg:grid-cols-[1.5fr_1.5fr_1fr_1fr_auto] lg:items-end"
+      className="glass grid gap-3 rounded-2xl p-4 md:grid-cols-2 lg:grid-cols-[1.5fr_1.5fr_1fr_1fr_auto] lg:items-end"
     >
       <h2 className="flex items-center gap-2 text-sm font-semibold text-navy md:col-span-2 lg:col-span-5">
         <UserPlus aria-hidden className="size-4" />
@@ -107,6 +101,8 @@ function InviteForm() {
         <Input
           id="inv-email"
           type="email"
+          autoComplete="off"
+          spellCheck={false}
           required
           value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -192,94 +188,133 @@ function UserTable({ myId }: { myId: string }) {
     await queryClient.invalidateQueries({ queryKey: ["profiles"] });
   }
 
+  const users = (profiles.data ?? []).map((p) => ({
+    p,
+    mine: (roles.data ?? []).filter((r) => r.user_id === p.id).map((r) => r.role),
+  }));
+  const editors = (p: (typeof users)[number]["p"], mine: AppRole[]) => ({
+    roles: (
+      <RoleEditor
+        email={p.email}
+        mine={mine}
+        lockAdmin={p.id === myId}
+        onChange={(r, grant) => setRole(p.id, r, grant)}
+      />
+    ),
+    vendor: mine.includes("vendor_koordinator") ? (
+      <NativeSelect
+        size="sm"
+        aria-label={`Vendor untuk ${p.email}`}
+        value={p.vendor_id ?? ""}
+        onChange={(e) => setVendor(p.id, e.target.value)}
+      >
+        <option value="">—</option>
+        {vendors.data?.map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.nama}
+          </option>
+        ))}
+      </NativeSelect>
+    ) : null,
+  });
+
   return (
-    <div className="glass overflow-hidden rounded-xl">
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader className="bg-white/50">
-            <TableRow className="hover:bg-transparent">
-              <TableHead>Nama</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Peran</TableHead>
-              <TableHead>Vendor</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {profiles.data?.map((p) => {
-              const mine = (roles.data ?? []).filter((r) => r.user_id === p.id).map((r) => r.role);
-              const addable = ALL_ROLES.filter((r) => !mine.includes(r));
-              return (
-                <TableRow key={p.id} className="hover:bg-white/60">
-                  <TableCell className="whitespace-nowrap font-medium">{p.nama || "—"}</TableCell>
-                  <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                    {p.email}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {mine.map((r) => (
-                        <span
-                          key={r}
-                          className="inline-flex h-7 items-center gap-0.5 rounded-full border border-info/25 bg-info/10 pl-2.5 pr-1 text-xs font-medium text-info"
-                        >
-                          {ROLE_LABEL[r]}
-                          {!(r === "admin" && p.id === myId) && (
-                            <button
-                              type="button"
-                              aria-label={`Cabut peran ${ROLE_LABEL[r]} dari ${p.email}`}
-                              title="Cabut peran"
-                              className="grid size-6 place-items-center rounded-full text-info/70 transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              onClick={() => setRole(p.id, r, false)}
-                            >
-                              <X className="size-3.5" />
-                            </button>
-                          )}
-                        </span>
-                      ))}
-                      {addable.length > 0 && (
-                        <NativeSelect
-                          size="sm"
-                          aria-label={`Tambah peran untuk ${p.email}`}
-                          className="h-7 rounded-full border-dashed"
-                          value=""
-                          onChange={(e) =>
-                            e.target.value && setRole(p.id, e.target.value as AppRole, true)
-                          }
-                        >
-                          <option value="">+ peran</option>
-                          {addable.map((r) => (
-                            <option key={r} value={r}>
-                              {ROLE_LABEL[r]}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    {mine.includes("vendor_koordinator") ? (
-                      <NativeSelect
-                        size="sm"
-                        aria-label={`Vendor untuk ${p.email}`}
-                        value={p.vendor_id ?? ""}
-                        onChange={(e) => setVendor(p.id, e.target.value)}
-                      >
-                        <option value="">—</option>
-                        {vendors.data?.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.nama}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
+    <>
+      <ul className="space-y-2 md:hidden">
+        {users.map(({ p, mine }) => {
+          const e = editors(p, mine);
+          return (
+            <li key={p.id} className="glass space-y-2.5 rounded-2xl px-4 py-3.5">
+              <div className="min-w-0">
+                <div className="truncate font-medium">{p.nama || "—"}</div>
+                <div className="truncate text-sm text-muted-foreground">{p.email}</div>
+              </div>
+              {e.roles}
+              {e.vendor && <div className="max-w-xs">{e.vendor}</div>}
+            </li>
+          );
+        })}
+      </ul>
+      <RowTable className="hidden md:block">
+        <thead>
+          <tr>
+            <th className={rowTh}>Nama</th>
+            <th className={rowTh}>Email</th>
+            <th className={rowTh}>Peran</th>
+            <th className={rowTh}>Vendor</th>
+          </tr>
+        </thead>
+        <tbody>
+          {users.map(({ p, mine }) => {
+            const e = editors(p, mine);
+            return (
+              <tr key={p.id} className={rowTr}>
+                <td className={cn(rowTd, "whitespace-nowrap font-medium")}>{p.nama || "—"}</td>
+                <td className={cn(rowTd, "whitespace-nowrap text-muted-foreground")}>{p.email}</td>
+                <td className={rowTd}>{e.roles}</td>
+                <td className={rowTd}>
+                  {e.vendor ?? <span className="text-muted-foreground">—</span>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </RowTable>
+    </>
+  );
+}
+
+/** Chip peran dengan tombol cabut, plus pilihan untuk menambah peran yang belum dimiliki. */
+function RoleEditor({
+  email,
+  mine,
+  lockAdmin,
+  onChange,
+}: {
+  email: string;
+  mine: AppRole[];
+  /** Admin tidak boleh mencabut peran admin dari dirinya sendiri. */
+  lockAdmin: boolean;
+  onChange: (role: AppRole, grant: boolean) => void;
+}) {
+  const addable = ALL_ROLES.filter((r) => !mine.includes(r));
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {mine.map((r) => (
+        <span
+          key={r}
+          className="inline-flex h-7 flex-none items-center gap-0.5 rounded-md bg-info/12 pl-2.5 pr-1 text-xs font-medium text-info"
+        >
+          {ROLE_LABEL[r]}
+          {!(r === "admin" && lockAdmin) && (
+            <button
+              type="button"
+              aria-label={`Cabut peran ${ROLE_LABEL[r]} dari ${email}`}
+              title="Cabut peran"
+              className="grid size-6 place-items-center rounded text-info/70 transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => onChange(r, false)}
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </span>
+      ))}
+      {addable.length > 0 && (
+        <NativeSelect
+          size="sm"
+          aria-label={`Tambah peran untuk ${email}`}
+          className="h-7 rounded-md border-dashed"
+          value=""
+          onChange={(e) => e.target.value && onChange(e.target.value as AppRole, true)}
+        >
+          <option value="">+ peran</option>
+          {addable.map((r) => (
+            <option key={r} value={r}>
+              {ROLE_LABEL[r]}
+            </option>
+          ))}
+        </NativeSelect>
+      )}
     </div>
   );
 }
