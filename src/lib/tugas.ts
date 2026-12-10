@@ -48,7 +48,9 @@ export type TugasRow = {
   shipment: { no_resi: string; customer: string } | null;
 };
 
-export const tugasKey = (status: StatusTugas) => ["tugas", status] as const;
+/** Awalan semua query tugas (daftar terbuka/selesai dan badge nav). */
+export const TUGAS_KEY = ["tugas"] as const;
+export const tugasKey = (status: StatusTugas) => [...TUGAS_KEY, status] as const;
 
 /**
  * Tugas berstatus tertentu yang boleh dibaca (RLS). Terbuka: semua (dipakai juga badge nav);

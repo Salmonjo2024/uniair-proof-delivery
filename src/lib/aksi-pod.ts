@@ -38,8 +38,13 @@ export function capDiganti(e: Pick<PengecualianRow, "status"> | null | undefined
   return e?.status === "disetujui";
 }
 
-/** "Terima POD" aktif bila semua poin tercentang, atau (c) diganti pengecualian yang disetujui. */
-export function bolehTerima(c: Checklist, diganti: boolean): boolean {
+/**
+ * "Terima POD" aktif bila semua poin tercentang, atau (c) diganti pengecualian yang disetujui.
+ * Bila sopir melaporkan cap tidak tersedia, POD hanya bisa diterima dengan pengecualian yang
+ * disetujui (sama dengan `terima_pod` di server), walau poin (c) dicentang.
+ */
+export function bolehTerima(c: Checklist, diganti: boolean, capTidakTersedia = false): boolean {
+  if (capTidakTersedia && !diganti) return false;
   return CHECKLIST_ITEM.every(({ key }) => (key === "cap" && diganti) || c[key]);
 }
 

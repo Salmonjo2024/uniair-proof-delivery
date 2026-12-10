@@ -66,6 +66,15 @@ describe("checklist verifikasi", () => {
     expect(capDiganti(null)).toBe(false);
   });
 
+  it("sopir melaporkan cap tidak tersedia: terima hanya dengan pengecualian disetujui", () => {
+    // Sama dengan terima_pod: cap_tidak_tersedia tanpa pengecualian disetujui selalu ditolak server,
+    // walau poin (c) dicentang.
+    expect(bolehTerima(semua, false, true)).toBe(false);
+    expect(bolehTerima({ ...semua, cap: false }, true, true)).toBe(true);
+    expect(bolehTerima({ ...semua, cap: false, koli_catatan: false }, true, true)).toBe(false);
+    expect(bolehTerima(semua, false, false)).toBe(true);
+  });
+
   it("checklist yang dikirim: cap false bila diganti pengecualian", () => {
     expect(checklistKirim({ ...semua, cap: true }, true).cap).toBe(false);
     expect(checklistKirim(semua, false)).toEqual(semua);

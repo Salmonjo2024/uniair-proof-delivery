@@ -4,6 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import type { StatusTone } from "@/components/app/status-badge";
 import { bacaGalat } from "@/lib/aksi-pod";
 import type { OriginalStatus, PhotoStatus } from "@/lib/shipments";
+import { TUGAS_KEY } from "@/lib/tugas";
 
 type Enums = Database["public"]["Enums"];
 export type RejectReason = Enums["reject_reason"];
@@ -60,12 +61,16 @@ export const antreanQuery = () =>
     },
   });
 
-/** Muat ulang antrean, panel detail resi itu, dan Data Resi setelah sebuah aksi tulis. */
+/**
+ * Muat ulang antrean, panel detail resi itu, Data Resi, dan Tugas (termasuk badge nav) setelah
+ * sebuah aksi tulis: terima POD, tandai asli, atau ganti sopir bisa menutup tugas otomatis.
+ */
 export async function invalidasiPod(queryClient: QueryClient, shipmentId: string) {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ANTREAN_KEY }),
     queryClient.invalidateQueries({ queryKey: detailKey(shipmentId) }),
     queryClient.invalidateQueries({ queryKey: ["shipments"] }),
+    queryClient.invalidateQueries({ queryKey: TUGAS_KEY }),
   ]);
 }
 
