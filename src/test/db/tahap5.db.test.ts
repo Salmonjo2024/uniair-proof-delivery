@@ -2,14 +2,16 @@
 // WIB, isolasi cs A/B dan vendor). Data uji dibuat langsung dengan service role dengan waktu yang
 // diketahui, supaya setiap angka bisa dihitung manual di bawah.
 //
-// Periode uji 2025-03-03 (Senin) s.d. 2025-03-07 (Jumat) WIB. Database bersama ini tidak punya resi
-// dengan arrival sebelum Desember 2026, jadi periode itu hanya berisi data uji (diperiksa di uji
-// admin). Skenario "baru tiba" (dalam 24 jam) memakai vendor sementara dan disaring _vendor_id.
+// Periode uji 2025-03-03 (Senin) s.d. 2025-03-07 (Jumat) WIB. Database dipakai bersama, jadi uji
+// tidak menganggap periode itu kosong: hasil laporan_pod diambil dulu (garis dasar) per peran dan
+// saringan sebelum data uji dibuat, lalu yang diperiksa adalah selisihnya. Pemeriksaan per baris
+// hanya melihat baris berawalan PREFIX. Uji yang hasilnya mutlak hanya memakai vendor sementara
+// (hanya resi uji yang memakainya) atau sifat keamanan (cs A tidak pernah melihat resi cs B).
 // Resi uji RS-CONTOH-UJI-T5-* didaftarkan di penjadwal_kecuali_uji dan dihapus di afterAll.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/integrations/supabase/types";
-import type { Laporan } from "@/lib/laporan";
+import type { Laporan, RataJam } from "@/lib/laporan";
 
 const url = process.env["VITE_SUPABASE_URL"]!;
 const anonKey = process.env["VITE_SUPABASE_PUBLISHABLE_KEY"]!;
@@ -41,12 +43,12 @@ const iso = (d: Date) => d.toISOString();
 const plus = (d: Date, jam: number) => new Date(d.getTime() + jam * JAM);
 
 let admin: Akun, supervisor: Akun, csA: Akun, csB: Akun, trucking: Akun, vendor: Akun;
-let vendorSatu: string, vendorDua: string, vendorSementara: string;
+let vendorSatu: string, vendorDua: string, vendorSementara: string, sopirUniair: string;
 const ids: Record<string, string> = {};
 
 type Shipment = Database["public"]["Tables"]["shipments"]["Insert"];
 
-async function resi(key: string, arrival: Date, extra: Partial<Shipment>) {
+async function resi(key: string, arrival: Date | null, extra: Partial<Shipment>) {
   const { data, error } = await service
     .from("shipments")
     .insert({
@@ -54,7 +56,7 @@ async function resi(key: string, arrival: Date, extra: Partial<Shipment>) {
       customer: `PT Uji Laporan ${key}`,
       alamat: "Jl. Uji Laporan 5",
       jumlah_koli: 1,
-      arrival_at: iso(arrival),
+      arrival_at: arrival ? iso(arrival) : null,
       is_sample: true,
       ...extra,
     })
@@ -180,7 +182,9 @@ async function laporan(
   return data as unknown as Laporan;
 }
 
-const resiDi = (l: Laporan) => l.baris.map((b) => b.no_resi.slice(PREFIX.length));
+/** Baris uji ini saja (berawalan PREFIX), tanpa awalan. */
+const resiDi = (l: Laporan) =>
+  l.baris.filter((b) => b.no_resi.startsWith(PREFIX)).map((b) => b.no_resi.slice(PREFIX.length));
 const tolakNol = {
   buram: 0,
   halaman_kurang: 0,
@@ -189,6 +193,87 @@ const tolakNol = {
   resi_salah: 0,
   lainnya: 0,
 };
+
+type Args = { dari?: string; sampai?: string; cs?: string; vendor?: string };
+
+// Kombinasi peran dan saringan yang diambil garis dasarnya sebelum data uji dibuat.
+const KASUS: [string, () => Akun, () => Args][] = [
+  ["admin", () => admin, () => ({})],
+  ["supervisor", () => supervisor, () => ({})],
+  ["trucking", () => trucking, () => ({})],
+  ["adminCsA", () => admin, () => ({ cs: csA.id })],
+  ["adminVendorDua", () => admin, () => ({ vendor: vendorDua })],
+  ["csA", () => csA, () => ({})],
+  ["csB", () => csB, () => ({})],
+  ["vendor", () => vendor, () => ({})],
+  ["vendorCsA", () => vendor, () => ({ cs: csA.id })],
+];
+const dasar: Record<string, Laporan> = {};
+
+/** Angka hitungan laporan dalam bentuk datar, untuk dibandingkan sebagai selisih. */
+function datar(l: Laporan): Record<string, number> {
+  return {
+    jumlah_resi: l.jumlah_resi,
+    pod_24j_pembilang: l.pod_24j.pembilang,
+    pod_24j_pembagi: l.pod_24j.pembagi,
+    arrival_unggah_jumlah: l.jam_arrival_unggah.jumlah,
+    unggah_diterima_jumlah: l.jam_unggah_diterima.jumlah,
+    tolak: l.penolakan.jumlah,
+    ...Object.fromEntries(
+      Object.entries(l.penolakan.per_alasan).map(([k, v]) => [`tolak_${k}`, v]),
+    ),
+    exc_diajukan: l.pengecualian_cap.diajukan,
+    exc_menunggu: l.pengecualian_cap.menunggu,
+    exc_disetujui: l.pengecualian_cap.disetujui,
+    exc_ditolak: l.pengecualian_cap.ditolak,
+    asli_pembilang: l.asli_3_hari_kerja.pembilang,
+    asli_pembagi: l.asli_3_hari_kerja.pembagi,
+  };
+}
+
+function selisih(sesudah: Laporan, sebelum: Laporan): Record<string, number> {
+  const a = datar(sesudah);
+  const b = datar(sebelum);
+  return Object.fromEntries(Object.keys(a).map((k) => [k, a[k]! - (b[k] ?? 0)]));
+}
+
+/** Selisih yang diharapkan: semua angka 0 kecuali yang disebut. */
+function harap(isi: Record<string, number>): Record<string, number> {
+  const nol = Object.fromEntries(Object.keys(datar(dasar["admin"]!)).map((k) => [k, 0]));
+  return { ...nol, ...isi };
+}
+
+/** Rata-rata gabungan garis dasar + data uji (jumlah jam uji dan banyaknya) dengan toleransi pembulatan. */
+function cekRata(sesudah: RataJam, sebelum: RataJam, jumlahJam: number, n: number) {
+  expect(sesudah.jumlah).toBe(sebelum.jumlah + n);
+  if (sesudah.jumlah === 0) {
+    expect(sesudah.rata_rata).toBeNull();
+    return;
+  }
+  const harapan = ((sebelum.rata_rata ?? 0) * sebelum.jumlah + jumlahJam) / sesudah.jumlah;
+  expect(Math.abs(sesudah.rata_rata! - harapan)).toBeLessThanOrEqual(0.011);
+}
+
+/** Selisih antrean per CS (kunci cs_id, "null" untuk baris tanpa id) yang tidak nol. */
+function selisihAntrean(sesudah: Laporan, sebelum: Laporan): Record<string, number[]> {
+  const peta = (l: Laporan) =>
+    new Map(
+      l.antrean_per_cs.map((a) => [
+        a.cs_id ?? "null",
+        [a.menunggu_verifikasi, a.ditolak, a.belum_diunggah],
+      ]),
+    );
+  const a = peta(sesudah);
+  const b = peta(sebelum);
+  const hasil: Record<string, number[]> = {};
+  for (const k of new Set([...a.keys(), ...b.keys()])) {
+    const x = a.get(k) ?? [0, 0, 0];
+    const y = b.get(k) ?? [0, 0, 0];
+    const d = x.map((v, i) => v - y[i]!);
+    if (d.some((v) => v !== 0)) hasil[k] = d;
+  }
+  return hasil;
+}
 
 beforeAll(async () => {
   const kecuali = await service.from("penjadwal_kecuali_uji").insert({ awalan: PREFIX });
@@ -224,6 +309,19 @@ beforeAll(async () => {
     .single();
   if (ve) throw ve;
   vendorSementara = vt.id;
+
+  const { data: drv } = await service
+    .from("drivers")
+    .select("id")
+    .eq("hp", "+628000000001")
+    .single();
+  sopirUniair = drv!.id;
+
+  // Garis dasar sebelum data uji dibuat (database bersama: bisa sudah berisi data lain).
+  const ambil = await Promise.all(
+    KASUS.map(async ([nama, akun, args]) => [nama, await laporan(akun(), args())] as const),
+  );
+  for (const [nama, l] of ambil) dasar[nama] = l;
 
   const sup = supervisor.id;
 
@@ -298,8 +396,15 @@ beforeAll(async () => {
   await terima(await pod("B3", 2, plus(b3, 5), "DITERIMA"), csB.id, plus(b3, 23));
   await asli("B3", wib("2025-03-04 09:00"), csB.id);
 
-  // Di luar periode (batas tanggal WIB): Minggu 03-02 23:30 WIB dan Sabtu 03-08 00:30 WIB
-  // (UTC-nya 03-07 17:30).
+  // U1 (cs B, tanpa vendor). Selasa 03-04 10:00, tetapi POD diunggah 1 jam SEBELUM arrival (arrival
+  // dicatat belakangan), diterima +2 jam. Tidak masuk rata-rata arrival->unggah dan rasio 24 jam;
+  // unggah->diterima tetap 3 jam. Asli belum diterima, batas Jumat 03-07 sudah lewat.
+  const u1 = wib("2025-03-04 10:00");
+  await resi("U1", u1, { cs_id: csB.id, photo_status: "DITERIMA" });
+  await terima(await pod("U1", 1, plus(u1, -1), "DITERIMA"), csB.id, plus(u1, 2));
+
+  // Di luar periode (batas tanggal WIB), keduanya belum diunggah sehingga tetap di antrean saat ini:
+  // Minggu 03-02 23:30 WIB dan Sabtu 03-08 00:30 WIB (UTC-nya 03-07 17:30).
   await resi("O1", wib("2025-03-02 23:30"), { cs_id: csA.id, vendor_id: vendorSatu });
   await resi("O2", wib("2025-03-08 00:30"), { cs_id: csB.id, vendor_id: vendorSatu });
 
@@ -316,67 +421,87 @@ beforeAll(async () => {
   });
   await terima(await pod("R2", 1, plus(kini, -2), "DITERIMA"), csA.id, plus(kini, -1));
   await asli("R2", plus(kini, -0.5), csA.id);
+
+  // Belum tiba (arrival kosong, vendor sementara, cs A). N1 punya tautan unggah aktif: masuk
+  // antrean saat ini sebagai belum diunggah. N2 tanpa tautan: belum menjadi antrean.
+  await resi("N1", null, { cs_id: csA.id, vendor_id: vendorSementara });
+  await resi("N2", null, { cs_id: csA.id, vendor_id: vendorSementara });
+  const tautan = await service.from("pod_upload_links").insert({
+    shipment_id: ids["N1"]!,
+    driver_id: sopirUniair,
+    status: "aktif",
+    expires_at: iso(plus(kini, 24)),
+  });
+  if (tautan.error) throw tautan.error;
 });
 
 afterAll(async () => {
-  // pods, pod_reviews, stamp_exceptions, dan pod_originals ikut terhapus (cascade).
-  await service.from("shipments").delete().like("no_resi", `${PREFIX}%`);
-  await service.from("vendors").delete().eq("nama", VENDOR_SEMENTARA);
-  await service.from("penjadwal_kecuali_uji").delete().eq("awalan", PREFIX);
+  // pods, pod_reviews, stamp_exceptions, pod_originals, dan pod_upload_links ikut terhapus
+  // (cascade). Urutan dijaga: baris pengecualian penjadwal dihapus terakhir, dan tidak dihapus bila
+  // resi uji gagal dihapus (agar cron tetap tidak menyentuh sisa resi uji).
+  const r = await service.from("shipments").delete().like("no_resi", `${PREFIX}%`);
+  if (r.error) {
+    console.error("Gagal menghapus resi uji T5:", r.error.message);
+    throw r.error;
+  }
+  const galat: string[] = [];
+  const v = await service.from("vendors").delete().eq("nama", VENDOR_SEMENTARA);
+  if (v.error) galat.push(`vendor sementara: ${v.error.message}`);
+  const k = await service.from("penjadwal_kecuali_uji").delete().eq("awalan", PREFIX);
+  if (k.error) galat.push(`penjadwal_kecuali_uji: ${k.error.message}`);
+  if (galat.length > 0) {
+    console.error("Pembersihan uji T5 tidak lengkap:", galat.join("; "));
+    throw new Error(`Pembersihan uji T5 tidak lengkap: ${galat.join("; ")}`);
+  }
 });
 
-describe("laporan_pod: angka dari skenario yang diketahui", () => {
-  it("periode uji hanya berisi resi uji ini", async () => {
-    const { count } = await service
-      .from("shipments")
-      .select("id", { count: "exact", head: true })
-      .gte("arrival_at", "2025-03-01T00:00:00+07:00")
-      .lt("arrival_at", "2025-03-10T00:00:00+07:00")
-      .not("no_resi", "like", `${PREFIX}%`);
-    expect(count).toBe(0);
-  });
+const PESERTA_PERIODE = ["A1", "B3", "U1", "A4", "B1", "B2", "A2", "A3"];
 
+describe("laporan_pod: selisih dari garis dasar untuk skenario yang diketahui", () => {
   it("admin tanpa saringan: semua resi uji dalam periode WIB", async () => {
     const l = await laporan(admin);
-    // Urut arrival: A1 03-03 00:30, B3 03-03 08:00, A4 03-04, B1 03-05 09:00, B2 03-05 15:00,
-    // A2 03-06, A3 03-07. O1 (03-02 23:30 WIB) dan O2 (03-08 00:30 WIB) di luar periode.
-    expect(resiDi(l)).toEqual(["A1", "B3", "A4", "B1", "B2", "A2", "A3"]);
-    expect(l.jumlah_resi).toBe(7);
+    const b = dasar["admin"]!;
+    // Urut arrival: A1 03-03 00:30, B3 03-03 08:00, U1 03-04 10:00, A4 03-04 12:00, B1 03-05 09:00,
+    // B2 03-05 15:00, A2 03-06, A3 03-07. O1 (03-02 23:30 WIB), O2 (03-08 00:30 WIB), R*, dan N*
+    // di luar periode.
+    expect(resiDi(l)).toEqual(PESERTA_PERIODE);
     expect(l.cs_tersembunyi).toBe(false);
     expect(l.periode).toEqual({ dari: DARI, sampai: SAMPAI });
-    // Diterima <= 24 jam: A1 (5 jam), A3 (10 jam), B3 (23 jam). A2 (32 jam), A4, B1, B2 tidak.
-    expect(l.pod_24j).toEqual({ pembilang: 3, pembagi: 7 });
-    // Arrival -> versi pertama: A1 2, A2 4, A3 1, A4 20, B1 3, B3 1 = 31 / 6 = 5.1667.
-    expect(l.jam_arrival_unggah).toEqual({ rata_rata: 5.17, jumlah: 6 });
-    // Unggah versi diterima -> diterima: A1 3, A2 2 (v2 +30 -> +32), A3 9, B3 18 = 32 / 4.
-    expect(l.jam_unggah_diterima).toEqual({ rata_rata: 8, jumlah: 4 });
-    expect(l.penolakan).toEqual({
-      jumlah: 3,
-      per_alasan: { ...tolakNol, buram: 1, tanpa_cap: 1, resi_salah: 1 },
-    });
-    // A3: ditolak + disetujui, A4: menunggu, B1: ditutup sistem (ditolak).
-    expect(l.pengecualian_cap).toEqual({ diajukan: 4, menunggu: 1, disetujui: 1, ditolak: 2 });
-    // Semua batas sudah lewat. Tepat: A1, A2, B3. Terlambat: A3. Belum diterima: A4, B1, B2.
-    expect(l.asli_3_hari_kerja).toEqual({ pembilang: 3, pembagi: 7 });
-    expect(l.antrean_per_cs).toEqual([
-      {
-        cs_id: csB.id,
-        cs_nama: "CS B Contoh",
-        menunggu_verifikasi: 0,
-        ditolak: 1,
-        belum_diunggah: 1,
-      },
-      {
-        cs_id: csA.id,
-        cs_nama: "CS A Contoh",
-        menunggu_verifikasi: 1,
-        ditolak: 0,
-        belum_diunggah: 0,
-      },
-    ]);
+    expect(selisih(l, b)).toEqual(
+      harap({
+        jumlah_resi: 8,
+        // Diterima <= 24 jam: A1 (5 jam), A3 (10 jam), B3 (23 jam). A2 (32 jam), A4, B1, B2 tidak.
+        // U1 (unggah sebelum arrival) tidak dinilai.
+        pod_24j_pembilang: 3,
+        pod_24j_pembagi: 7,
+        // A1, A2, A3, A4, B1, B3 (U1 tidak).
+        arrival_unggah_jumlah: 6,
+        // A1, A2, A3, B3, U1.
+        unggah_diterima_jumlah: 5,
+        tolak: 3,
+        tolak_buram: 1,
+        tolak_tanpa_cap: 1,
+        tolak_resi_salah: 1,
+        // A3: ditolak + disetujui, A4: menunggu, B1: ditutup sistem (ditolak).
+        exc_diajukan: 4,
+        exc_menunggu: 1,
+        exc_disetujui: 1,
+        exc_ditolak: 2,
+        // Semua batas sudah lewat. Tepat: A1, A2, B3. Terlambat: A3. Belum: A4, B1, B2, U1.
+        asli_pembilang: 3,
+        asli_pembagi: 8,
+      }),
+    );
+    // Arrival -> versi pertama: A1 2, A2 4, A3 1, A4 20, B1 3, B3 1 = 31 jam dari 6 resi.
+    cekRata(l.jam_arrival_unggah, b.jam_arrival_unggah, 31, 6);
+    // Unggah versi diterima -> diterima: A1 3, A2 2, A3 9, B3 18, U1 3 = 35 jam dari 5 resi.
+    cekRata(l.jam_unggah_diterima, b.jam_unggah_diterima, 35, 5);
+    // Antrean saat ini (tidak terikat periode): cs A = A4 menunggu; O1, R1, N1 belum diunggah
+    // (N2 tanpa arrival dan tanpa tautan tidak dihitung). cs B = B1 ditolak; B2, O2 belum diunggah.
+    expect(selisihAntrean(l, b)).toEqual({ [csA.id]: [1, 0, 3], [csB.id]: [0, 1, 2] });
   });
 
-  it("baris per resi: waktu, jam, dan batas kertas asli melewati akhir pekan", async () => {
+  it("baris per resi: waktu, jam, unggah sebelum arrival, dan batas kertas asli", async () => {
     const l = await laporan(admin);
     const b = (k: string) => l.baris.find((x) => x.no_resi === PREFIX + k)!;
     expect(b("A2")).toMatchObject({
@@ -386,6 +511,7 @@ describe("laporan_pod: angka dari skenario yang diketahui", () => {
       jam_arrival_unggah: 4,
       jam_unggah_diterima: 2,
       diterima_24j: false,
+      unggah_sebelum_arrival: false,
       jumlah_tolak: 1,
       asli_tepat_waktu: true,
     });
@@ -395,7 +521,7 @@ describe("laporan_pod: angka dari skenario yang diketahui", () => {
     expect(new Date(b("A2").pod_diterima_at!).getTime()).toBe(
       plus(wib("2025-03-06 10:00"), 32).getTime(),
     );
-    // Kamis -> Selasa 23:59:59 WIB.
+    // Kamis -> Selasa 23:59:59 WIB (melewati akhir pekan).
     expect(new Date(b("A2").batas_asli).getTime()).toBe(
       new Date("2025-03-11T23:59:59+07:00").getTime(),
     );
@@ -413,32 +539,58 @@ describe("laporan_pod: angka dari skenario yang diketahui", () => {
       asli_diterima_at: null,
     });
     expect(b("B3")).toMatchObject({ jumlah_tolak: 1, jam_unggah_diterima: 18, diterima_24j: true });
+    // Unggah sebelum arrival: tanpa jam negatif, tidak dinilai untuk 24 jam.
+    expect(b("U1")).toMatchObject({
+      unggah_sebelum_arrival: true,
+      jam_arrival_unggah: null,
+      diterima_24j: null,
+      jam_unggah_diterima: 3,
+      asli_tepat_waktu: false,
+    });
   });
 
-  it("supervisor_cs dan admin_trucking melihat angka yang sama dengan admin", async () => {
-    for (const akun of [supervisor, trucking]) {
+  it("supervisor_cs dan admin_trucking mendapat selisih yang sama dengan admin", async () => {
+    const admin_ = selisih(await laporan(admin), dasar["admin"]!);
+    for (const [nama, akun] of [
+      ["supervisor", supervisor],
+      ["trucking", trucking],
+    ] as const) {
       const l = await laporan(akun);
-      expect(resiDi(l)).toEqual(["A1", "B3", "A4", "B1", "B2", "A2", "A3"]);
-      expect(l.pod_24j).toEqual({ pembilang: 3, pembagi: 7 });
-      expect(l.asli_3_hari_kerja).toEqual({ pembilang: 3, pembagi: 7 });
+      expect(resiDi(l)).toEqual(PESERTA_PERIODE);
+      expect(selisih(l, dasar[nama]!)).toEqual(admin_);
+      expect(selisihAntrean(l, dasar[nama]!)).toEqual({
+        [csA.id]: [1, 0, 3],
+        [csB.id]: [0, 1, 2],
+      });
     }
   });
 
   it("saringan admin: _cs_id cs A dan _vendor_id vendor Dua", async () => {
     const a = await laporan(admin, { cs: csA.id });
     expect(resiDi(a)).toEqual(["A1", "A4", "A2", "A3"]);
+    expect(selisihAntrean(a, dasar["adminCsA"]!)).toEqual({ [csA.id]: [1, 0, 3] });
     const v = await laporan(admin, { vendor: vendorDua });
+    const b = dasar["adminVendorDua"]!;
     expect(resiDi(v)).toEqual(["B1"]);
-    expect(v.pod_24j).toEqual({ pembilang: 0, pembagi: 1 });
-    expect(v.jam_arrival_unggah).toEqual({ rata_rata: 3, jumlah: 1 });
-    // Tidak ada POD yang diterima: rata-rata tanpa data (pembagi nol).
-    expect(v.jam_unggah_diterima).toEqual({ rata_rata: null, jumlah: 0 });
-    expect(v.penolakan).toEqual({ jumlah: 1, per_alasan: { ...tolakNol, tanpa_cap: 1 } });
-    expect(v.pengecualian_cap).toEqual({ diajukan: 1, menunggu: 0, disetujui: 0, ditolak: 1 });
-    expect(v.asli_3_hari_kerja).toEqual({ pembilang: 0, pembagi: 1 });
+    expect(selisih(v, b)).toEqual(
+      harap({
+        jumlah_resi: 1,
+        pod_24j_pembagi: 1,
+        arrival_unggah_jumlah: 1,
+        tolak: 1,
+        tolak_tanpa_cap: 1,
+        exc_diajukan: 1,
+        exc_ditolak: 1,
+        asli_pembagi: 1,
+      }),
+    );
+    cekRata(v.jam_arrival_unggah, b.jam_arrival_unggah, 3, 1);
+    // Tidak ada POD vendor Dua uji yang diterima.
+    cekRata(v.jam_unggah_diterima, b.jam_unggah_diterima, 0, 0);
+    expect(selisihAntrean(v, b)).toEqual({ [csB.id]: [0, 1, 0] });
   });
 
-  it("resi yang baru tiba belum dinilai (tidak masuk pembagi)", async () => {
+  it("resi yang baru tiba belum dinilai (tidak masuk pembagi); hasil mutlak lewat vendor sementara", async () => {
     const kini = new Date();
     const fmt = (d: Date) => new Date(d.getTime() + 7 * JAM).toISOString().slice(0, 10);
     const l = await laporan(admin, {
@@ -446,7 +598,9 @@ describe("laporan_pod: angka dari skenario yang diketahui", () => {
       sampai: fmt(kini),
       vendor: vendorSementara,
     });
+    // Hanya resi uji yang memakai vendor sementara, jadi angka di sini mutlak. N1/N2 tanpa arrival.
     expect(resiDi(l).sort()).toEqual(["R1", "R2"]);
+    expect(l.jumlah_resi).toBe(2);
     // R1 masih dalam 24 jam dan belum diterima; batas kertas asli belum lewat.
     expect(l.pod_24j).toEqual({ pembilang: 1, pembagi: 1 });
     expect(l.asli_3_hari_kerja).toEqual({ pembilang: 1, pembagi: 1 });
@@ -455,13 +609,34 @@ describe("laporan_pod: angka dari skenario yang diketahui", () => {
     const r1 = l.baris.find((b) => b.no_resi === PREFIX + "R1")!;
     expect(r1.diterima_24j).toBeNull();
     expect(r1.asli_tepat_waktu).toBeNull();
+    // Antrean saat ini: R1 dan N1 (tautan aktif); N2 tidak.
     expect(l.antrean_per_cs).toEqual([
       {
         cs_id: csA.id,
         cs_nama: "CS A Contoh",
         menunggu_verifikasi: 0,
         ditolak: 0,
-        belum_diunggah: 1,
+        belum_diunggah: 2,
+      },
+    ]);
+  });
+
+  it("antrean saat ini tidak terikat periode: periode tanpa resi tetap menampilkan antrean", async () => {
+    const l = await laporan(admin, {
+      dari: "2025-04-01",
+      sampai: "2025-04-02",
+      vendor: vendorSementara,
+    });
+    expect(l.jumlah_resi).toBe(0);
+    expect(l.baris).toEqual([]);
+    expect(l.pod_24j).toEqual({ pembilang: 0, pembagi: 0 });
+    expect(l.antrean_per_cs).toEqual([
+      {
+        cs_id: csA.id,
+        cs_nama: "CS A Contoh",
+        menunggu_verifikasi: 0,
+        ditolak: 0,
+        belum_diunggah: 2,
       },
     ]);
   });
@@ -470,87 +645,137 @@ describe("laporan_pod: angka dari skenario yang diketahui", () => {
 describe("laporan_pod: isolasi cs dan vendor", () => {
   it("cs A hanya melihat resinya", async () => {
     const l = await laporan(csA);
+    const b = dasar["csA"]!;
     expect(resiDi(l)).toEqual(["A1", "A4", "A2", "A3"]);
-    // Dalam 24 jam: A1, A3.
-    expect(l.pod_24j).toEqual({ pembilang: 2, pembagi: 4 });
-    // 2 + 20 + 4 + 1 = 27 / 4.
-    expect(l.jam_arrival_unggah).toEqual({ rata_rata: 6.75, jumlah: 4 });
-    // 3 + 2 + 9 = 14 / 3 = 4.6667.
-    expect(l.jam_unggah_diterima).toEqual({ rata_rata: 4.67, jumlah: 3 });
-    expect(l.penolakan).toEqual({ jumlah: 1, per_alasan: { ...tolakNol, buram: 1 } });
-    expect(l.pengecualian_cap).toEqual({ diajukan: 3, menunggu: 1, disetujui: 1, ditolak: 1 });
-    expect(l.asli_3_hari_kerja).toEqual({ pembilang: 2, pembagi: 4 });
-    expect(l.antrean_per_cs).toEqual([
-      {
-        cs_id: csA.id,
-        cs_nama: "CS A Contoh",
-        menunggu_verifikasi: 1,
-        ditolak: 0,
-        belum_diunggah: 0,
-      },
-    ]);
+    expect(l.baris.every((x) => x.cs_nama === "CS A Contoh")).toBe(true);
+    expect(selisih(l, b)).toEqual(
+      harap({
+        jumlah_resi: 4,
+        // Dalam 24 jam: A1, A3.
+        pod_24j_pembilang: 2,
+        pod_24j_pembagi: 4,
+        arrival_unggah_jumlah: 4,
+        unggah_diterima_jumlah: 3,
+        tolak: 1,
+        tolak_buram: 1,
+        exc_diajukan: 3,
+        exc_menunggu: 1,
+        exc_disetujui: 1,
+        exc_ditolak: 1,
+        asli_pembilang: 2,
+        asli_pembagi: 4,
+      }),
+    );
+    // 2 + 20 + 4 + 1 = 27 jam dari 4 resi; 3 + 2 + 9 = 14 jam dari 3 resi.
+    cekRata(l.jam_arrival_unggah, b.jam_arrival_unggah, 27, 4);
+    cekRata(l.jam_unggah_diterima, b.jam_unggah_diterima, 14, 3);
+    expect(l.antrean_per_cs.every((a) => a.cs_id === csA.id)).toBe(true);
+    expect(selisihAntrean(l, b)).toEqual({ [csA.id]: [1, 0, 3] });
   });
 
   it("cs B hanya melihat resinya", async () => {
     const l = await laporan(csB);
-    expect(resiDi(l)).toEqual(["B3", "B1", "B2"]);
-    expect(l.pod_24j).toEqual({ pembilang: 1, pembagi: 3 });
-    expect(l.jam_arrival_unggah).toEqual({ rata_rata: 2, jumlah: 2 });
-    expect(l.jam_unggah_diterima).toEqual({ rata_rata: 18, jumlah: 1 });
-    expect(l.penolakan).toEqual({
-      jumlah: 2,
-      per_alasan: { ...tolakNol, tanpa_cap: 1, resi_salah: 1 },
-    });
-    expect(l.pengecualian_cap).toEqual({ diajukan: 1, menunggu: 0, disetujui: 0, ditolak: 1 });
-    expect(l.asli_3_hari_kerja).toEqual({ pembilang: 1, pembagi: 3 });
-    expect(l.antrean_per_cs.map((a) => a.cs_id)).toEqual([csB.id]);
+    const b = dasar["csB"]!;
+    expect(resiDi(l)).toEqual(["B3", "U1", "B1", "B2"]);
+    expect(selisih(l, b)).toEqual(
+      harap({
+        jumlah_resi: 4,
+        pod_24j_pembilang: 1,
+        pod_24j_pembagi: 3,
+        arrival_unggah_jumlah: 2,
+        unggah_diterima_jumlah: 2,
+        tolak: 2,
+        tolak_tanpa_cap: 1,
+        tolak_resi_salah: 1,
+        exc_diajukan: 1,
+        exc_ditolak: 1,
+        asli_pembilang: 1,
+        asli_pembagi: 4,
+      }),
+    );
+    // B1 3 + B3 1 = 4 jam dari 2 resi; B3 18 + U1 3 = 21 jam dari 2 resi.
+    cekRata(l.jam_arrival_unggah, b.jam_arrival_unggah, 4, 2);
+    cekRata(l.jam_unggah_diterima, b.jam_unggah_diterima, 21, 2);
+    expect(l.antrean_per_cs.every((a) => a.cs_id === csB.id)).toBe(true);
+    expect(selisihAntrean(l, b)).toEqual({ [csB.id]: [0, 1, 2] });
   });
 
   it("cs A yang menyaring cs B atau vendor Dua tidak mendapat apa pun (pembagi nol)", async () => {
+    // _cs_id cs B: mutlak nol (cs A tidak pernah melihat resi cs B), termasuk semua pembagi nol.
+    // _vendor_id vendor Dua: database bersama bisa berisi resi cs A milik vendor Dua, jadi yang
+    // diperiksa hanya bahwa tidak ada resi uji dan tidak ada baris milik CS lain.
     for (const args of [{ cs: csB.id }, { vendor: vendorDua }]) {
       const l = await laporan(csA, args);
-      expect(l.jumlah_resi).toBe(0);
-      expect(l.baris).toEqual([]);
-      expect(l.pod_24j).toEqual({ pembilang: 0, pembagi: 0 });
-      expect(l.asli_3_hari_kerja).toEqual({ pembilang: 0, pembagi: 0 });
-      expect(l.jam_arrival_unggah).toEqual({ rata_rata: null, jumlah: 0 });
-      expect(l.jam_unggah_diterima).toEqual({ rata_rata: null, jumlah: 0 });
-      expect(l.penolakan).toEqual({ jumlah: 0, per_alasan: tolakNol });
-      expect(l.pengecualian_cap).toEqual({ diajukan: 0, menunggu: 0, disetujui: 0, ditolak: 0 });
-      expect(l.antrean_per_cs).toEqual([]);
+      expect(resiDi(l)).toEqual([]);
+      if (args.cs) {
+        expect(l.jumlah_resi).toBe(0);
+        expect(l.baris).toEqual([]);
+        expect(l.pod_24j).toEqual({ pembilang: 0, pembagi: 0 });
+        expect(l.asli_3_hari_kerja).toEqual({ pembilang: 0, pembagi: 0 });
+        expect(l.jam_arrival_unggah).toEqual({ rata_rata: null, jumlah: 0 });
+        expect(l.jam_unggah_diterima).toEqual({ rata_rata: null, jumlah: 0 });
+        expect(l.penolakan).toEqual({ jumlah: 0, per_alasan: tolakNol });
+        expect(l.pengecualian_cap).toEqual({
+          diajukan: 0,
+          menunggu: 0,
+          disetujui: 0,
+          ditolak: 0,
+        });
+        expect(l.antrean_per_cs).toEqual([]);
+      } else {
+        // Tidak pernah ada baris cs lain.
+        expect(l.antrean_per_cs.every((a) => a.cs_id === csA.id)).toBe(true);
+        expect(l.baris.every((x) => x.cs_nama === "CS A Contoh")).toBe(true);
+      }
     }
   });
 
   it("koordinator vendor hanya melihat resi vendornya, tanpa nama CS", async () => {
     const l = await laporan(vendor);
-    // Vendor Satu: A2, A3, B2 (O1 dan O2 di luar periode).
+    const b = dasar["vendor"]!;
+    // Vendor Satu: B2, A2, A3 (O1 dan O2 di luar periode).
     expect(resiDi(l)).toEqual(["B2", "A2", "A3"]);
     expect(l.cs_tersembunyi).toBe(true);
-    expect(l.baris.every((b) => b.cs_nama === null)).toBe(true);
-    expect(l.pod_24j).toEqual({ pembilang: 1, pembagi: 3 });
-    expect(l.jam_arrival_unggah).toEqual({ rata_rata: 2.5, jumlah: 2 });
-    expect(l.jam_unggah_diterima).toEqual({ rata_rata: 5.5, jumlah: 2 });
-    expect(l.penolakan).toEqual({ jumlah: 1, per_alasan: { ...tolakNol, buram: 1 } });
-    expect(l.pengecualian_cap).toEqual({ diajukan: 2, menunggu: 0, disetujui: 1, ditolak: 1 });
-    expect(l.asli_3_hari_kerja).toEqual({ pembilang: 1, pembagi: 3 });
-    // Antrean digabung tanpa id dan nama CS.
-    expect(l.antrean_per_cs).toEqual([
-      { cs_id: null, cs_nama: null, menunggu_verifikasi: 0, ditolak: 0, belum_diunggah: 1 },
-    ]);
+    expect(l.baris.every((x) => x.cs_nama === null)).toBe(true);
+    expect(l.antrean_per_cs.every((a) => a.cs_id === null && a.cs_nama === null)).toBe(true);
+    expect(selisih(l, b)).toEqual(
+      harap({
+        jumlah_resi: 3,
+        pod_24j_pembilang: 1,
+        pod_24j_pembagi: 3,
+        arrival_unggah_jumlah: 2,
+        unggah_diterima_jumlah: 2,
+        tolak: 1,
+        tolak_buram: 1,
+        exc_diajukan: 2,
+        exc_disetujui: 1,
+        exc_ditolak: 1,
+        asli_pembilang: 1,
+        asli_pembagi: 3,
+      }),
+    );
+    // A2 4 + A3 1 = 5 jam; A2 2 + A3 9 = 11 jam.
+    cekRata(l.jam_arrival_unggah, b.jam_arrival_unggah, 5, 2);
+    cekRata(l.jam_unggah_diterima, b.jam_unggah_diterima, 11, 2);
+    // Antrean digabung tanpa id CS: B2, O1, O2 belum diunggah.
+    expect(selisihAntrean(l, b)).toEqual({ null: [0, 0, 3] });
   });
 
   it("saringan vendor tidak memperluas: vendor lain kosong, saringan cs mempersempit", async () => {
-    const dua = await laporan(vendor, { vendor: vendorDua });
-    expect(dua.jumlah_resi).toBe(0);
-    expect(dua.pod_24j).toEqual({ pembilang: 0, pembagi: 0 });
-    const sementara = await laporan(vendor, {
-      dari: "2026-12-01",
-      sampai: "2026-12-31",
-      vendor: vendorSementara,
-    });
-    expect(sementara.jumlah_resi).toBe(0);
+    // Mutlak: koordinator vendor Satu tidak pernah melihat resi vendor lain.
+    for (const args of [
+      { vendor: vendorDua },
+      { dari: "2026-12-01", sampai: "2026-12-31", vendor: vendorSementara },
+    ]) {
+      const l = await laporan(vendor, args);
+      expect(l.jumlah_resi).toBe(0);
+      expect(l.pod_24j).toEqual({ pembilang: 0, pembagi: 0 });
+      expect(l.antrean_per_cs).toEqual([]);
+    }
     const a = await laporan(vendor, { cs: csA.id });
     expect(resiDi(a)).toEqual(["A2", "A3"]);
+    // O1 (cs A, vendor Satu) di antrean saat ini.
+    expect(selisihAntrean(a, dasar["vendorCsA"]!)).toEqual({ null: [0, 0, 1] });
   });
 });
 
