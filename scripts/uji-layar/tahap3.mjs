@@ -4,6 +4,7 @@
 // Env dibaca saat jalan; tidak ada rahasia di file ini.
 // Jalankan: APP_DIR=. PW_CORE=<playwright-core> PW_EXE=<chrome-headless-shell> OUT_DIR=<folder> node scripts/uji-layar/tahap3.mjs
 import { createRequire } from "node:module";
+import { pastikanDbUji } from "../penjaga-db.mjs";
 const require = createRequire(process.env.APP_DIR + "/package.json");
 const { chromium } = require(process.env.PW_CORE);
 const { createClient } = require("@supabase/supabase-js");
@@ -15,6 +16,8 @@ const ANON = process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const FN = `${URL_}/functions/v1`;
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 const service = createClient(URL_, process.env.SUPABASE_SERVICE_ROLE_KEY, opts);
+// Basis data bersama: berhenti bila sudah ada resi bukan contoh (kecuali UJI_DB_BERSAMA=izinkan).
+await pastikanDbUji(service);
 const PREFIX = `RS-CONTOH-UJI-T3AKSI-${Date.now()}-`;
 const HP_TEMP = "+628000000095";
 const results = [];
@@ -244,19 +247,18 @@ try {
   );
   await A.page.screenshot({ path: `${OUT}/t4-cs-verifikasi.png` });
 
-  // Memaksa: centang (c) lalu terima. Tombol aktif, tetapi server menolak dan galatnya tampil.
+  // Sopir melaporkan cap tidak tersedia: walau kelima butir dicentang, Terima POD tetap nonaktif
+  // sampai pengecualian cap disetujui (penolakan server diuji lewat API langsung di bawah).
   await cekbox(A.page, "c").click();
-  check("semua tercentang: tombol aktif", await terimaBtn(A.page).isEnabled());
-  await terimaBtn(A.page).click();
-  await A.page
-    .getByRole("alert")
-    .filter({ hasText: /hanya bisa diterima dengan pengecualian cap/ })
-    .waitFor({ timeout: 20000 });
   check(
-    "server menolak POD tanpa cap walau dicentang; galat server tampil",
-    (await dbResi("X")).photo_status === "MENUNGGU_VERIFIKASI",
+    "cap tidak tersedia tanpa pengecualian: semua tercentang tetap nonaktif, peringatan tampil",
+    (await terimaBtn(A.page).isDisabled()) &&
+      (await A.page
+        .getByText(/baru aktif setelah pengecualian cap disetujui/)
+        .first()
+        .isVisible()),
   );
-  await A.page.screenshot({ path: `${OUT}/t4-cs-galat-server.png` });
+  await A.page.screenshot({ path: `${OUT}/t4-cs-cap-tidak-tersedia.png` });
   await cekbox(A.page, "c").click();
 
   // API langsung (tanpa layar)
@@ -557,17 +559,9 @@ try {
     (await dbResi("Z")).photo_status === "MENUNGGU_VERIFIKASI" &&
       (await terimaBtn(A.page).count()) === 1,
   );
-  // Satu-satunya galat jaringan yang wajar: penolakan 400 dari terima_pod yang sengaja dipaksa di atas
-  // (Chrome mencatat respons 4xx sebagai "Failed to load resource"). Selain itu harus nol.
-  const wajar = A.errors.filter((e) =>
-    /Failed to load resource: the server responded with a status of 400/.test(e),
-  );
-  const lain = A.errors.filter((e) => !wajar.includes(e));
-  check(
-    "tanpa galat konsol selain 1 penolakan 400 yang sengaja dipaksa (cs A)",
-    lain.length === 0 && wajar.length === 1,
-    `${lain.slice(0, 3).join(" | ")} (400 sengaja: ${wajar.length})`,
-  );
+  // Terima POD tanpa cap tidak lagi bisa dipaksa dari layar (tombol nonaktif), jadi tidak ada
+  // penolakan 400 dari terima_pod. Galat konsol harus nol.
+  check("tanpa galat konsol (cs A)", A.errors.length === 0, A.errors.slice(0, 3).join(" | "));
   await ctxA.close();
   check("tanpa galat konsol (supervisor)", S.errors.length === 0, S.errors.slice(0, 3).join(" | "));
   await ctxS.close();

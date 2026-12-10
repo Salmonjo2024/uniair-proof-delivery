@@ -41,6 +41,9 @@ const service: Client = createClient<Database>(url, serviceKey, {
 });
 
 const users = {} as Record<keyof typeof EMAILS, Client>;
+// Sopir yang dibuat impor uji (0800-0000-0099 dinormalkan menjadi +6280000000099).
+const HP_SOPIR_UJI = "+6280000000099";
+let sopirUjiSudahAda = true;
 
 async function sampleResi(c: Client): Promise<string[]> {
   const { data, error } = await c
@@ -60,11 +63,37 @@ beforeAll(async () => {
   for (const [key, email] of Object.entries(EMAILS)) {
     users[key as keyof typeof EMAILS] = await signIn(email);
   }
+  const { data: sopir } = await service
+    .from("drivers")
+    .select("id")
+    .eq("hp", HP_SOPIR_UJI)
+    .maybeSingle();
+  sopirUjiSudahAda = !!sopir;
 });
 
 afterAll(async () => {
   await service.from("shipments").delete().like("no_resi", "RS-CONTOH-UJI-%");
-  await service.from("drivers").delete().eq("hp", "+628000000099");
+  // Sopir dihapus hanya bila dibuat oleh putaran uji ini dan tidak dipakai resi atau tautan mana pun.
+  const { data: sopirUji } = await service
+    .from("drivers")
+    .select("id")
+    .eq("hp", HP_SOPIR_UJI)
+    .maybeSingle();
+  if (sopirUji && !sopirUjiSudahAda) {
+    const [{ count: dipakaiResi }, { count: dipakaiTautan }] = await Promise.all([
+      service
+        .from("shipments")
+        .select("id", { count: "exact", head: true })
+        .eq("driver_id", sopirUji.id),
+      service
+        .from("pod_upload_links")
+        .select("id", { count: "exact", head: true })
+        .eq("driver_id", sopirUji.id),
+    ]);
+    if (!dipakaiResi && !dipakaiTautan) {
+      await service.from("drivers").delete().eq("id", sopirUji.id);
+    }
+  }
   await service.from("penjadwal_kecuali_uji").delete().eq("awalan", TEST_RESI);
 });
 

@@ -13,6 +13,7 @@
 // Env dibaca saat jalan; tidak ada rahasia di file ini.
 // Jalankan: APP_DIR=$PWD PW_CORE=<playwright-core> PW_EXE=<chrome-headless-shell> OUT_DIR=<folder> node scripts/uji-layar/tahap5.mjs
 import { createRequire } from "node:module";
+import { pastikanDbUji } from "../penjaga-db.mjs";
 import fs from "node:fs";
 const require = createRequire(process.env.APP_DIR + "/package.json");
 const { chromium } = require(process.env.PW_CORE);
@@ -23,6 +24,8 @@ const OUT = process.env.OUT_DIR;
 const URL_ = process.env.VITE_SUPABASE_URL;
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 const service = createClient(URL_, process.env.SUPABASE_SERVICE_ROLE_KEY, opts);
+// Basis data bersama: berhenti bila sudah ada resi bukan contoh (kecuali UJI_DB_BERSAMA=izinkan).
+await pastikanDbUji(service);
 const STAMP = Date.now();
 const PREFIX = `RS-CONTOH-UJI-T5UI-${STAMP}-`;
 const VENDOR = `Vendor Uji T5UI ${STAMP}`;
@@ -62,13 +65,14 @@ const akun = {
 const uid = {};
 for (const [k, e] of Object.entries(akun)) uid[k] = await profilId(e);
 const kunciLimit = Object.values(uid).map((id) => `pod_staf:${id}`);
-const snapshotLimit = async () =>
-  new Map(
-    (
-      (await service.from("rate_limits").select("kunci,jendela,jumlah").in("kunci", kunciLimit))
-        .data ?? []
-    ).map((r) => [`${r.kunci}|${r.jendela}`, r]),
-  );
+const snapshotLimit = async () => {
+  const { data, error } = await service
+    .from("rate_limits")
+    .select("kunci,jendela,jumlah")
+    .in("kunci", kunciLimit);
+  if (error) throw new Error(`rate_limits: ${error.message}`);
+  return new Map(data.map((r) => [`${r.kunci}|${r.jendela}`, r]));
+};
 const limitAwal = await snapshotLimit();
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_EXE });
@@ -648,17 +652,34 @@ try {
     if (v.error) galat.push(`vendor: ${v.error.message}`);
   }
   if (!r.error) await service.from("penjadwal_kecuali_uji").delete().eq("awalan", PREFIX);
-  const limitAkhir = await snapshotLimit();
-  for (const [k, row] of limitAkhir) {
-    const awal = limitAwal.get(k);
-    if (!awal)
-      await service.from("rate_limits").delete().eq("kunci", row.kunci).eq("jendela", row.jendela);
-    else if (awal.jumlah !== row.jumlah)
-      await service
-        .from("rate_limits")
-        .update({ jumlah: awal.jumlah })
-        .eq("kunci", row.kunci)
-        .eq("jendela", row.jendela);
+  // rate_limits pod_staf akun contoh: baris baru dihapus, jumlah yang berubah dikembalikan, lalu
+  // diperiksa ulang (setiap baris yang tersisa harus sama persis dengan potret awal).
+  let limitSelisih = null;
+  try {
+    const limitAkhir = await snapshotLimit();
+    for (const [k, row] of limitAkhir) {
+      const awal = limitAwal.get(k);
+      let hasil = null;
+      if (!awal)
+        hasil = await service
+          .from("rate_limits")
+          .delete()
+          .eq("kunci", row.kunci)
+          .eq("jendela", row.jendela);
+      else if (awal.jumlah !== row.jumlah)
+        hasil = await service
+          .from("rate_limits")
+          .update({ jumlah: awal.jumlah })
+          .eq("kunci", row.kunci)
+          .eq("jendela", row.jendela);
+      if (hasil?.error) galat.push(`rate_limits ${k}: ${hasil.error.message}`);
+    }
+    const limitCek = await snapshotLimit();
+    limitSelisih = [...limitCek]
+      .filter(([k, row]) => limitAwal.get(k)?.jumlah !== row.jumlah)
+      .map(([k]) => k);
+  } catch (e) {
+    galat.push(e instanceof Error ? e.message : String(e));
   }
   const { count: resiSisa } = await service
     .from("shipments")
@@ -674,8 +695,13 @@ try {
     .eq("awalan", PREFIX);
   check(
     "pemulihan: resi, sopir, vendor uji, pengecualian cron, rate_limits",
-    galat.length === 0 && resiSisa === 0 && vendorSisa === 0 && kecualiSisa === 0,
-    JSON.stringify({ galat, resiSisa, vendorSisa, kecualiSisa }),
+    galat.length === 0 &&
+      resiSisa === 0 &&
+      vendorSisa === 0 &&
+      kecualiSisa === 0 &&
+      Array.isArray(limitSelisih) &&
+      limitSelisih.length === 0,
+    JSON.stringify({ galat, resiSisa, vendorSisa, kecualiSisa, limitSelisih }),
   );
 }
 const failed = results.filter((r) => !r.ok).length;
