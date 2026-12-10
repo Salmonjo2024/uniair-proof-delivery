@@ -254,8 +254,16 @@ function cekRata(sesudah: RataJam, sebelum: RataJam, jumlahJam: number, n: numbe
   expect(Math.abs(sesudah.rata_rata! - harapan)).toBeLessThanOrEqual(0.011);
 }
 
-/** Selisih antrean per CS (kunci cs_id, "null" untuk baris tanpa id) yang tidak nol. */
-function selisihAntrean(sesudah: Laporan, sebelum: Laporan): Record<string, number[]> {
+/**
+ * Selisih antrean per CS (kunci cs_id, "null" untuk baris tanpa id) yang tidak nol. Bila `hanya`
+ * diisi, hanya kunci itu yang dibandingkan: antrean CS lain di DB bersama bisa berubah karena resi
+ * sungguhan selama uji berjalan.
+ */
+function selisihAntrean(
+  sesudah: Laporan,
+  sebelum: Laporan,
+  hanya?: (string | null)[],
+): Record<string, number[]> {
   const peta = (l: Laporan) =>
     new Map(
       l.antrean_per_cs.map((a) => [
@@ -266,7 +274,8 @@ function selisihAntrean(sesudah: Laporan, sebelum: Laporan): Record<string, numb
   const a = peta(sesudah);
   const b = peta(sebelum);
   const hasil: Record<string, number[]> = {};
-  for (const k of new Set([...a.keys(), ...b.keys()])) {
+  const kunci = hanya ? hanya.map((k) => k ?? "null") : [...new Set([...a.keys(), ...b.keys()])];
+  for (const k of kunci) {
     const x = a.get(k) ?? [0, 0, 0];
     const y = b.get(k) ?? [0, 0, 0];
     const d = x.map((v, i) => v - y[i]!);
@@ -498,7 +507,10 @@ describe("laporan_pod: selisih dari garis dasar untuk skenario yang diketahui", 
     cekRata(l.jam_unggah_diterima, b.jam_unggah_diterima, 35, 5);
     // Antrean saat ini (tidak terikat periode): cs A = A4 menunggu; O1, R1, N1 belum diunggah
     // (N2 tanpa arrival dan tanpa tautan tidak dihitung). cs B = B1 ditolak; B2, O2 belum diunggah.
-    expect(selisihAntrean(l, b)).toEqual({ [csA.id]: [1, 0, 3], [csB.id]: [0, 1, 2] });
+    expect(selisihAntrean(l, b, [csA.id, csB.id])).toEqual({
+      [csA.id]: [1, 0, 3],
+      [csB.id]: [0, 1, 2],
+    });
   });
 
   it("baris per resi: waktu, jam, unggah sebelum arrival, dan batas kertas asli", async () => {
@@ -558,7 +570,7 @@ describe("laporan_pod: selisih dari garis dasar untuk skenario yang diketahui", 
       const l = await laporan(akun);
       expect(resiDi(l)).toEqual(PESERTA_PERIODE);
       expect(selisih(l, dasar[nama]!)).toEqual(admin_);
-      expect(selisihAntrean(l, dasar[nama]!)).toEqual({
+      expect(selisihAntrean(l, dasar[nama]!, [csA.id, csB.id])).toEqual({
         [csA.id]: [1, 0, 3],
         [csB.id]: [0, 1, 2],
       });
@@ -587,7 +599,7 @@ describe("laporan_pod: selisih dari garis dasar untuk skenario yang diketahui", 
     cekRata(v.jam_arrival_unggah, b.jam_arrival_unggah, 3, 1);
     // Tidak ada POD vendor Dua uji yang diterima.
     cekRata(v.jam_unggah_diterima, b.jam_unggah_diterima, 0, 0);
-    expect(selisihAntrean(v, b)).toEqual({ [csB.id]: [0, 1, 0] });
+    expect(selisihAntrean(v, b, [csA.id, csB.id])).toEqual({ [csB.id]: [0, 1, 0] });
   });
 
   it("resi yang baru tiba belum dinilai (tidak masuk pembagi); hasil mutlak lewat vendor sementara", async () => {

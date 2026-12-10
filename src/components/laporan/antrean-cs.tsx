@@ -36,9 +36,7 @@ export function AntreanPerCs({ rows, tersembunyi }: { rows: AntreanCs[]; tersemb
       {rows.length === 0 ? (
         <div className="glass rounded-2xl px-6 py-10 text-center">
           <Inbox aria-hidden className="mx-auto size-7 text-muted-foreground/70" />
-          <p className="mt-2 text-sm text-muted-foreground">
-            Tidak ada antrean terbuka pada periode ini.
-          </p>
+          <p className="mt-2 text-sm text-muted-foreground">Tidak ada antrean terbuka saat ini.</p>
         </div>
       ) : tabel ? (
         <RowTable>
