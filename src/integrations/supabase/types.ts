@@ -192,6 +192,8 @@ export type Database = {
           idempotency_key: string
           isi: string
           kejadian: string | null
+          link_id: string | null
+          link_versi: number | null
           next_attempt_at: string | null
           penerima: string
           saluran: Database["public"]["Enums"]["message_channel"]
@@ -209,6 +211,8 @@ export type Database = {
           idempotency_key: string
           isi: string
           kejadian?: string | null
+          link_id?: string | null
+          link_versi?: number | null
           next_attempt_at?: string | null
           penerima: string
           saluran: Database["public"]["Enums"]["message_channel"]
@@ -225,6 +229,8 @@ export type Database = {
           idempotency_key?: string
           isi?: string
           kejadian?: string | null
+          link_id?: string | null
+          link_versi?: number | null
           next_attempt_at?: string | null
           penerima?: string
           saluran?: Database["public"]["Enums"]["message_channel"]
@@ -235,6 +241,13 @@ export type Database = {
           upaya?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "messages_outbox_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "pod_upload_links"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "messages_outbox_shipment_id_fkey"
             columns: ["shipment_id"]
@@ -477,6 +490,7 @@ export type Database = {
           driver_id: string
           expires_at: string | null
           id: string
+          pesan_versi: number | null
           revoked_at: string | null
           revoked_by: string | null
           saluran: Database["public"]["Enums"]["message_channel"] | null
@@ -491,6 +505,7 @@ export type Database = {
           driver_id: string
           expires_at?: string | null
           id?: string
+          pesan_versi?: number | null
           revoked_at?: string | null
           revoked_by?: string | null
           saluran?: Database["public"]["Enums"]["message_channel"] | null
@@ -504,6 +519,7 @@ export type Database = {
           driver_id?: string
           expires_at?: string | null
           id?: string
+          pesan_versi?: number | null
           revoked_at?: string | null
           revoked_by?: string | null
           saluran?: Database["public"]["Enums"]["message_channel"] | null
@@ -1011,6 +1027,15 @@ export type Database = {
         Args: { _kode: string; _simulasi?: boolean; _vars: Json }
         Returns: string
       }
+      laporan_pod: {
+        Args: {
+          _cs_id?: string
+          _dari: string
+          _sampai: string
+          _vendor_id?: string
+        }
+        Returns: Json
+      }
       mark_arrived: {
         Args: { _arrival_at?: string; _shipment_id: string }
         Returns: string
@@ -1023,6 +1048,8 @@ export type Database = {
           idempotency_key: string
           is_sample: boolean
           isi: string
+          link_id: string
+          link_versi: number
           mode: string
           penerima: string
           saluran: Database["public"]["Enums"]["message_channel"]
@@ -1045,7 +1072,12 @@ export type Database = {
         Returns: undefined
       }
       penjadwal_antre_tautan: {
-        Args: { _driver_id: string; _shipment_id: string; _tautan: string }
+        Args: {
+          _link_id: string
+          _mode?: string
+          _tautan: string
+          _versi: number
+        }
         Returns: Json
       }
       penjadwal_jadwal: {

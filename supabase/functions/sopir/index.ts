@@ -13,7 +13,7 @@ import {
   PESAN_POD,
   UUID_RE,
 } from "../_shared/pod.ts";
-import { kirimSegera } from "../_shared/pesan.ts";
+import { isiOtp, kirimSegera } from "../_shared/pesan.ts";
 import { acak, bacaToken, hashOtp, kodeOtp, sha256 } from "../_shared/tautan.ts";
 
 const EXTRA_HEADERS = ["x-sesi", "x-kiriman", "x-halaman"];
@@ -114,18 +114,22 @@ const kirimOtp: Handler = async (req, origin, ip) => {
     }
     return gagal(hasil.kode!, 429, origin);
   }
-  // Lewat lapisan pesan: dicatat di messages_outbox (hanya bisa dibaca admin) lalu dikirim adapter.
-  const isi = await rpc<string>("isi_templat_pesan", {
+  // Lewat lapisan pesan: dicatat di messages_outbox lalu dikirim adapter. Kode hanya disimpan untuk
+  // simulasi (resi contoh, terbaca admin di Kotak keluar); saluran sungguhan menyimpan {kode} dan
+  // kodenya dikirim dari memori, tanpa percobaan ulang dari antrean.
+  const templat = await rpc<string>("isi_templat_pesan", {
     _kode: "otp",
-    _vars: { no_resi: hasil.no_resi, kode },
+    _vars: { no_resi: hasil.no_resi },
     _simulasi: saluran === "simulasi",
   });
+  const isi = isiOtp(templat, kode, saluran);
   const terkirim = await kirimSegera(db, {
     shipment_id: hasil.shipment_id!,
     penerima: hasil.hp!,
     saluran,
     templat: "otp",
-    isi,
+    isi: isi.simpan,
+    isiKirim: isi.kirim,
     idempotency_key: `otp:${hasil.challenge_id}`,
     is_sample: info.is_sample,
   });

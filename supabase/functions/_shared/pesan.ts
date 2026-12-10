@@ -8,7 +8,14 @@
 //                   hanya mengirim pada mode langsung.
 // Kredensial penyedia (nama env generik, nilai hanya di secret Edge Function):
 //   WHATSAPP_API_URL, WHATSAPP_API_TOKEN, WHATSAPP_SENDER, SMS_API_URL, SMS_API_TOKEN, SMS_SENDER.
+//
+// Rahasia tidak disimpan di messages_outbox untuk saluran whatsapp/sms: isi tautan_sopir memuat
+// placeholder {tautan} yang dirender di sini saat kirim (token diturunkan dari link_id + link_versi
+// dengan LINK_SECRET), dan OTP memuat {kode} yang hanya dikirim dari memori lewat kirimSegera.
+// Teks hasil render tidak pernah ditulis kembali ke database.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { urlDasarSopir } from "./http.ts";
+import { buatToken } from "./tautan.ts";
 
 export type Saluran = "simulasi" | "whatsapp" | "sms";
 export type ModePesan = "simulasi" | "langsung" | "ditahan";
@@ -24,6 +31,9 @@ export type Pesan = {
   is_sample: boolean;
   /** Mode pesan efektif saat pesan dikirim. */
   mode: ModePesan;
+  /** Tautan untuk merender {tautan} (pesan tautan_sopir). */
+  link_id?: string | null;
+  link_versi?: number | null;
 };
 
 /** ulang: galat sementara, pesan boleh dicoba lagi nanti. */
@@ -94,6 +104,38 @@ export const ADAPTER: Record<Saluran, Adapter> = {
   sms: adapterPenyedia("SMS"),
 };
 
+export const KODE_TIDAK_DISIMPAN = "Kode OTP tidak disimpan; hanya dikirim langsung saat diminta";
+export const TAUTAN_TIDAK_BISA_DIBUAT = "Tautan tidak bisa dibuat untuk pesan ini";
+
+/**
+ * Merender placeholder rahasia sesaat sebelum kirim. {tautan} diganti URL halaman sopir dengan token
+ * dari link_id + link_versi; {kode} tidak bisa dirender dari antrean (kode OTP tidak disimpan).
+ */
+export async function renderIsi(
+  p: Pick<Pesan, "isi" | "link_id" | "link_versi">,
+  dasar: string,
+): Promise<{ ok: true; isi: string } | { ok: false; error: string }> {
+  if (p.isi.includes("{kode}")) return { ok: false, error: KODE_TIDAK_DISIMPAN };
+  if (!p.isi.includes("{tautan}")) return { ok: true, isi: p.isi };
+  if (!p.link_id || !p.link_versi) return { ok: false, error: TAUTAN_TIDAK_BISA_DIBUAT };
+  const tautan = `${dasar}/p/${await buatToken(p.link_id, p.link_versi)}`;
+  return { ok: true, isi: p.isi.replaceAll("{tautan}", tautan) };
+}
+
+/**
+ * Isi pesan OTP dari templat yang placeholder {kode}-nya belum diisi. simpan: yang ditulis ke
+ * messages_outbox (lengkap hanya untuk simulasi/resi contoh; saluran sungguhan tetap {kode}).
+ * kirim: yang dikirim lewat adapter (selalu lengkap, hanya di memori).
+ */
+export function isiOtp(
+  templat: string,
+  kode: string,
+  saluran: Saluran,
+): { simpan: string; kirim: string } {
+  const kirim = templat.replaceAll("{kode}", kode);
+  return { simpan: saluran === "simulasi" ? kirim : templat, kirim };
+}
+
 async function kirimSatu(p: Pesan): Promise<HasilKirim> {
   try {
     return await ADAPTER[p.saluran].kirim(p);
@@ -130,8 +172,16 @@ export async function prosesAntrean(db: SupabaseClient, maks = 500): Promise<Rin
     if (error) throw new Error(`pengirim_ambil: ${error.message}`);
     const baris = (data ?? []) as Pesan[];
     if (!baris.length) break;
+    const dasar = urlDasarSopir();
     for (const p of baris) {
-      const hasil = await kirimSatu(p);
+      let hasil: HasilKirim;
+      try {
+        const isi = await renderIsi(p, dasar);
+        hasil = isi.ok ? await kirimSatu({ ...p, isi: isi.isi }) : { ok: false, error: isi.error };
+      } catch (e) {
+        console.error("render", p.id, e instanceof Error ? e.message : e);
+        hasil = { ok: false, error: TAUTAN_TIDAK_BISA_DIBUAT, ulang: true };
+      }
       await tandai(db, p.id, hasil);
       if (hasil.ok) r.terkirim++;
       else if (hasil.ulang) r.diulang++;
@@ -155,7 +205,10 @@ export type PesanBaru = {
   /** Saluran utama dari saluran_pesan(is_sample): simulasi (mode simulasi) atau whatsapp (langsung). */
   saluran: "simulasi" | "whatsapp";
   templat: string;
+  /** Isi yang disimpan di messages_outbox (tanpa rahasia untuk saluran sungguhan). */
   isi: string;
+  /** Isi yang dikirim lewat adapter bila berbeda dari isi (mis. OTP berisi kode); tidak disimpan. */
+  isiKirim?: string;
   idempotency_key: string;
   is_sample: boolean;
 };
@@ -194,7 +247,7 @@ async function antreDanKirim(
     penerima: b.penerima,
     saluran,
     templat: b.templat,
-    isi: b.isi,
+    isi: b.isiKirim ?? b.isi,
     idempotency_key: kunci,
     is_sample: b.is_sample,
     mode,

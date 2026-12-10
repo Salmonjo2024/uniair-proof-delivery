@@ -74,7 +74,11 @@ export function TautanDialog({
     }
     setUrl((data as { url: string }).url);
     setDisalin(false);
-    if (ulang) toast.success("Tautan baru diterbitkan. Tautan lama tidak berlaku lagi.");
+    if (ulang) {
+      toast.success(
+        "Tautan baru diterbitkan dan akan dikirim otomatis ke sopir. Tautan lama tidak berlaku lagi.",
+      );
+    }
   }
 
   async function cabut() {
@@ -121,7 +125,10 @@ export function TautanDialog({
           <DialogTitle>Tautan sopir {shipment.no_resi}</DialogTitle>
           <DialogDescription>
             Sopir {shipment.driver?.nama ?? "—"} membuka tautan ini lalu memasukkan kode OTP. Satu
-            tautan aktif per resi; terbitkan ulang membuat tautan lama tidak berlaku.
+            tautan aktif per resi; terbitkan ulang membuat tautan lama tidak berlaku. Tautan yang
+            ditampilkan atau diterbitkan ulang di sini juga dikirim otomatis ke sopir lewat WhatsApp
+            (SMS bila WhatsApp gagal) dalam beberapa menit; pada mode simulasi pesannya muncul di
+            Kotak keluar.
           </DialogDescription>
         </DialogHeader>
 

@@ -5,14 +5,16 @@
 // Satu putaran:
 // 1. penjadwal_tick() tanpa argumen: waktu server, semua resi, mode global. Penimpaan khusus uji
 //    (_hanya, _mode, _langsung_sejak) sengaja tidak bisa diteruskan lewat HTTP.
-// 2. Setiap permintaan kirim_tautan: penjadwal_terbitkan_tautan (versi tautan), token HMAC lewat
-//    buatToken, URL <dasar>/p/<token>, lalu penjadwal_antre_tautan (pesan tautan_sopir dan
-//    pod_upload_links.saluran).
+// 2. Setiap permintaan kirim_tautan (versi tautan aktif yang belum punya pesan, siapa pun
+//    penerbitnya, atau resi yang belum punya tautan): penjadwal_terbitkan_tautan (tautan aktif dipakai
+//    ulang tanpa menaikkan versi), token HMAC lewat buatToken, URL <dasar>/p/<token>, lalu
+//    penjadwal_antre_tautan(link_id, versi, url), yang menolak versi yang sudah diganti. URL hanya
+//    disimpan untuk saluran simulasi; saluran sungguhan menyimpan {tautan} dan dirender saat kirim.
 // 3. Cadangan SMS, kirim semua pesan antre, lalu cadangan SMS sekali lagi untuk WhatsApp yang baru
 //    gagal pada putaran ini dan kirim SMS-nya.
 // Jawaban hanya berisi hitungan, tanpa nomor HP, isi pesan, atau token.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { allowedOrigin, DEFAULT_ORIGIN, json } from "../_shared/http.ts";
+import { json, urlDasarSopir } from "../_shared/http.ts";
 import { buatCadanganSms, prosesAntrean, type RingkasanKirim } from "../_shared/pesan.ts";
 import { buatToken, rahasiaSama } from "../_shared/tautan.ts";
 
@@ -47,16 +49,9 @@ async function berwenang(req: Request): Promise<boolean> {
   return (await rahasiaSama(diberikan, rahasia)) && diberikan.length > 0;
 }
 
-// URL dasar halaman sopir: env APP_BASE_URL bila termasuk origin yang diizinkan, selain itu URL
-// publish Lovable (DEFAULT_ORIGIN).
-function urlDasar(): string {
-  const env = Deno.env.get("APP_BASE_URL")?.trim().replace(/\/+$/, "") ?? null;
-  return allowedOrigin(env) ?? DEFAULT_ORIGIN;
-}
-
 async function kirimTautan(daftar: PermintaanTautan[]) {
   const r = { diminta: daftar.length, diantre: 0, dilewati: 0, gagal: 0 };
-  const dasar = urlDasar();
+  const dasar = urlDasarSopir();
   for (const k of daftar) {
     try {
       const t = await rpc<{ ok: boolean; link_id?: string; versi?: number }>(
@@ -70,7 +65,7 @@ async function kirimTautan(daftar: PermintaanTautan[]) {
       const tautan = `${dasar}/p/${await buatToken(t.link_id, t.versi)}`;
       const a = await rpc<{ ok: boolean; baru?: boolean; kode?: string }>(
         "penjadwal_antre_tautan",
-        { _shipment_id: k.shipment_id, _driver_id: k.driver_id, _tautan: tautan },
+        { _link_id: t.link_id, _versi: t.versi, _tautan: tautan },
       );
       if (a.ok && a.baru) r.diantre++;
       else r.dilewati++;

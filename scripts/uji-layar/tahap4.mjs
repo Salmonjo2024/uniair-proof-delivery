@@ -9,6 +9,7 @@
 // Env dibaca saat jalan; tidak ada rahasia di file ini.
 // Jalankan: APP_DIR=$PWD PW_CORE=<playwright-core> PW_EXE=<chrome-headless-shell> OUT_DIR=<folder> node scripts/uji-layar/tahap4.mjs
 import { createRequire } from "node:module";
+import { pastikanDbUji } from "../penjaga-db.mjs";
 const require = createRequire(process.env.APP_DIR + "/package.json");
 const { chromium } = require(process.env.PW_CORE);
 const { createClient } = require("@supabase/supabase-js");
@@ -18,6 +19,8 @@ const OUT = process.env.OUT_DIR;
 const URL_ = process.env.VITE_SUPABASE_URL;
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 const service = createClient(URL_, process.env.SUPABASE_SERVICE_ROLE_KEY, opts);
+// Basis data bersama: berhenti bila sudah ada resi bukan contoh (kecuali UJI_DB_BERSAMA=izinkan).
+await pastikanDbUji(service);
 const PREFIX = `RS-CONTOH-UJI-T4UI-${Date.now()}-`;
 const BANNER = "Mode simulasi: pesan tidak dikirim ke sopir sungguhan.";
 const SETTING = "remind_upload_hours";

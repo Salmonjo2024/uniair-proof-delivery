@@ -35,7 +35,7 @@ export function Verifikasi({
   const { sibuk, galat, jalankan } = useAksi(shipmentId);
   const [cek, setCek] = useState<Checklist>(CHECKLIST_KOSONG);
   const diganti = capDiganti(pengecualian);
-  const aktif = bolehTerima(cek, diganti);
+  const aktif = bolehTerima(cek, diganti, pod.cap_tidak_tersedia);
 
   function terima() {
     return jalankan(async () => {
@@ -84,8 +84,8 @@ export function Verifikasi({
       </ul>
       {pod.cap_tidak_tersedia && !diganti && (
         <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs">
-          Sopir melaporkan cap tidak tersedia. POD ini hanya bisa diterima dengan pengecualian cap
-          yang disetujui supervisor.
+          Sopir melaporkan cap tidak tersedia. Tombol Terima POD baru aktif setelah pengecualian cap
+          disetujui supervisor.
         </p>
       )}
       <div className="flex flex-wrap gap-2">

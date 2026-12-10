@@ -1,5 +1,8 @@
 // Uji Tahap 4 (Task 6) lewat Edge Function sungguhan: penjadwal (rahasia, tautan otomatis, pengirim,
-// cadangan SMS), OTP lewat lapisan pesan, dan job cron. Panggilan penjadwal adalah putaran global
+// cadangan SMS), OTP lewat lapisan pesan, dan job cron. Juga perbaikan akhir: pesan tautan per
+// (tautan, versi) termasuk tautan staf dan terbitkan ulang, pesan versi lama tidak terkirim, OTP saluran
+// sungguhan tidak pernah dikirim dari antrean, whatsapp/sms tidak diambil selama mode bukan langsung,
+// dan RLS Kotak keluar (admin hanya melihat simulasi resi contoh). Panggilan penjadwal adalah putaran global
 // (semua resi, mode global simulasi): hanya resi uji milik berkas ini (RS-CONTOH-UJI-T4K-*) yang
 // diperiksa. Job cron yang berjalan bersamaan menghasilkan keadaan akhir yang sama (idempoten).
 // Setting global mode_pesan/penyedia_siap tidak pernah diubah. Rahasia penjadwal dibaca dari
@@ -88,7 +91,7 @@ async function buatResi(
 async function sisip(
   nama: string,
   key: string,
-  saluran: "simulasi" | "whatsapp",
+  saluran: "simulasi" | "whatsapp" | "sms",
   extra: Partial<Database["public"]["Tables"]["messages_outbox"]["Insert"]> = {},
 ) {
   const { error } = await service.from("messages_outbox").insert({
@@ -111,6 +114,25 @@ async function baris(idempotencyKey: string): Promise<Outbox[]> {
     .eq("idempotency_key", idempotencyKey);
   if (error) throw error;
   return data;
+}
+
+async function tautanAktif(key: string): Promise<{ id: string; versi: number }> {
+  const { data, error } = await service
+    .from("pod_upload_links")
+    .select("id, versi")
+    .eq("shipment_id", ids[key]!)
+    .eq("status", "aktif")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+function tokenDari(isi: string, versi: number): string {
+  const cocok = new RegExp(
+    `https://uniair-proof-delivery\\.lovable\\.app/p/([A-Za-z0-9_-]+\\.${versi}\\.[A-Za-z0-9_-]+) `,
+  ).exec(isi);
+  if (!cocok) throw new Error(`tidak ada token versi ${versi} di isi pesan`);
+  return cocok[1]!;
 }
 
 async function semuaPesan(): Promise<string[]> {
@@ -140,6 +162,12 @@ beforeAll(async () => {
   await buatResi("tautan", `${PREFIX}tautan`, { no_ti: "TI-UJI-T4K" });
   await buatResi("asli", `${PREFIX}asli`, { is_sample: false });
   await buatResi("lindung", `${PREFIX_LINDUNG}lindung`, { no_ti: "TI-UJI-T4K" });
+  await buatResi("staf", `${PREFIX}staf`, { no_ti: "TI-UJI-T4K" });
+  // Staf membuka dialog tautan ("Tampilkan tautan") sebelum putaran penjadwal pertama.
+  const { error: stafErr } = await admin.rpc("terbitkan_tautan_sopir", {
+    _shipment_id: ids["staf"]!,
+  });
+  if (stafErr) throw stafErr;
 
   // WhatsApp yang belum terkirim lebih dari 10 menit dan jatuh tempo: mendapat SMS cadangan dan
   // dipensiunkan (tidak pernah dikirim lewat WhatsApp lagi).
@@ -152,8 +180,28 @@ beforeAll(async () => {
     created_at: menitLalu(11),
     next_attempt_at: menitNanti(60),
   });
-  // WhatsApp baru yang jatuh tempo: adapter whatsapp tanpa kredensial -> gagal.
+  // WhatsApp baru yang jatuh tempo: mode efektif simulasi, jadi tidak diambil pengirim (tetap antre).
   await sisip("wa-baru", "asli", "whatsapp", { next_attempt_at: menitLalu(0.1) });
+  // WhatsApp yang sudah gagal: langsung mendapat SMS cadangan (yang juga tetap antre).
+  await sisip("wa-gagal", "asli", "whatsapp", {
+    status: "gagal",
+    error: "uji",
+    next_attempt_at: null,
+  });
+  // OTP saluran sungguhan di antrean (jalur segera terhenti): kode tidak disimpan, jadi tidak pernah
+  // dikirim dari antrean dan tidak dicadangkan SMS dari antrean.
+  await sisip("otp-sms", "asli", "sms", {
+    templat: "otp",
+    isi: "Kode Uniair POD untuk resi X: {kode}. Berlaku 5 menit.",
+    next_attempt_at: menitLalu(0.1),
+  });
+  await sisip("otp-wa", "asli", "whatsapp", {
+    templat: "otp",
+    isi: "Kode Uniair POD untuk resi X: {kode}. Berlaku 5 menit.",
+    status: "gagal",
+    error: "uji",
+    next_attempt_at: null,
+  });
   // Baris putaran uji (next_attempt_at = infinity): tidak boleh dikirim, ditandai, atau dicadangkan.
   await sisip("wa-uji", "asli", "whatsapp", {
     created_at: menitLalu(11),
@@ -233,7 +281,8 @@ describe("Penjadwal: putaran dengan rahasia benar", () => {
       "tugas",
       "tugas_ditutup",
     ]);
-    tautanKey = `tautan_sopir:${ids["tautan"]}:${driverId}`;
+    const l = await tautanAktif("tautan");
+    tautanKey = `tautan_sopir:${l.id}:1`;
   });
 
   it("tautan otomatis terkirim tepat satu kali (simulasi) dan bisa dibuka sopir", async () => {
@@ -249,6 +298,7 @@ describe("Penjadwal: putaran dengan rahasia benar", () => {
       kejadian: tautanKey,
       error: null,
       upaya: 1,
+      link_versi: 1,
     });
     expect(m.sent_at).not.toBeNull();
     expect(m.isi.startsWith("[SIMULASI] Uniair POD:")).toBe(true);
@@ -261,10 +311,18 @@ describe("Penjadwal: putaran dengan rahasia benar", () => {
 
     const { data: links } = await service
       .from("pod_upload_links")
-      .select("status, versi, created_by, saluran, driver_id")
+      .select("id, status, versi, created_by, saluran, driver_id, pesan_versi")
       .eq("shipment_id", ids["tautan"]!);
     expect(links).toEqual([
-      { status: "aktif", versi: 1, created_by: null, saluran: "simulasi", driver_id: driverId },
+      {
+        id: m.link_id,
+        status: "aktif",
+        versi: 1,
+        created_by: null,
+        saluran: "simulasi",
+        driver_id: driverId,
+        pesan_versi: 1,
+      },
     ]);
 
     const buka = await sopir("buka", { token });
@@ -291,13 +349,36 @@ describe("Penjadwal: putaran dengan rahasia benar", () => {
     expect(await baris(`${kunci("wa-uji")}:sms`)).toEqual([]);
   });
 
-  it("adapter whatsapp tanpa kredensial: gagal 'penyedia belum dikonfigurasi'", async () => {
-    expect((await baris(kunci("wa-baru")))[0]).toMatchObject({
+  it("tautan staf yang ditampilkan sebelum putaran tetap dikirim sekali (simulasi)", async () => {
+    const l = await tautanAktif("staf");
+    const pesan = await baris(`tautan_sopir:${l.id}:1`);
+    expect(pesan).toHaveLength(1);
+    expect(pesan[0]).toMatchObject({ status: "terkirim", link_id: l.id, link_versi: 1 });
+    const buka = await sopir("buka", { token: tokenDari(pesan[0]!.isi, 1) });
+    expect(buka.status).toBe(200);
+  });
+
+  it("mode simulasi: whatsapp/sms tidak diambil pengirim (tetap antre, tanpa upaya)", async () => {
+    for (const n of ["wa-baru", "wa-muda"]) {
+      expect((await baris(kunci(n)))[0]).toMatchObject({
+        status: "antre",
+        upaya: 0,
+        error: null,
+        sent_at: null,
+      });
+    }
+    void PENYEDIA_BELUM; // adapter tanpa kredensial diuji di supabase/functions/_shared/pesan_test.ts
+  });
+
+  it("OTP saluran sungguhan tidak pernah dikirim dari antrean dan tidak dicadangkan SMS", async () => {
+    expect((await baris(kunci("otp-sms")))[0]).toMatchObject({
       status: "gagal",
-      error: PENYEDIA_BELUM,
+      error: "Kode OTP hanya dikirim langsung saat diminta",
+      upaya: 0,
       sent_at: null,
-      upaya: 1,
+      next_attempt_at: null,
     });
+    expect(await baris(`${kunci("otp-wa")}:sms`)).toEqual([]);
   });
 
   it("cadangan SMS tepat satu untuk WhatsApp tertahan > 10 menit dan WhatsApp yang gagal", async () => {
@@ -311,9 +392,10 @@ describe("Penjadwal: putaran dengan rahasia benar", () => {
     });
     expect((await baris(kunci("wa-sedang")))[0]).toMatchObject({ status: "antre", upaya: 0 });
     expect(await baris(`${kunci("wa-sedang")}:sms`)).toEqual([]);
-    for (const n of ["wa-tertahan", "wa-baru"]) {
+    for (const n of ["wa-tertahan", "wa-gagal"]) {
       const sms = await baris(`${kunci(n)}:sms`);
       expect(sms).toHaveLength(1);
+      // Mode simulasi: SMS cadangan dibuat tetapi tidak diambil pengirim (tetap antre).
       expect(sms[0]).toMatchObject({
         shipment_id: ids["asli"],
         penerima: HP,
@@ -321,10 +403,12 @@ describe("Penjadwal: putaran dengan rahasia benar", () => {
         templat: "ingat_unggah",
         isi: `Uji T4K ${n}`,
         kejadian: kunci(n),
-        status: "gagal",
-        error: PENYEDIA_BELUM,
+        status: "antre",
+        upaya: 0,
+        error: null,
       });
     }
+    for (const n of ["wa-baru", "wa-muda"]) expect(await baris(`${kunci(n)}:sms`)).toEqual([]);
   });
 
   it("resi uji yang dikecualikan tidak disentuh putaran global", async () => {
@@ -350,10 +434,90 @@ describe("Penjadwal: putaran dengan rahasia benar", () => {
       .select("versi")
       .eq("shipment_id", ids["tautan"]!);
     expect(links).toEqual([{ versi: 1 }]);
-    for (const n of ["wa-tertahan", "wa-baru", "wa-muda"]) {
+    for (const n of ["wa-tertahan", "wa-gagal"]) {
       expect(await baris(`${kunci(n)}:sms`)).toHaveLength(1);
     }
-    expect(await baris(`${kunci("wa-sedang")}:sms`)).toEqual([]);
+    for (const n of ["wa-sedang", "wa-baru", "wa-muda", "otp-wa"]) {
+      expect(await baris(`${kunci(n)}:sms`)).toEqual([]);
+    }
+  });
+
+  it("terbitkan ulang: pesan versi lama yang masih antre tidak terkirim, versi baru terkirim", async () => {
+    const lama = await tautanAktif("staf");
+    const pesanLama = (await baris(`tautan_sopir:${lama.id}:1`))[0]!;
+    const tokenLama = tokenDari(pesanLama.isi, 1);
+    const { data: ulang, error } = await admin.rpc("terbitkan_tautan_sopir", {
+      _shipment_id: ids["staf"]!,
+      _ulang: true,
+    });
+    expect(error).toBeNull();
+    expect(ulang![0]!.versi).toBe(2);
+    // Pesan versi 1 yang masih antre (mis. dibuat tepat sebelum terbitkan ulang).
+    await sisip("tautan-basi", "staf", "simulasi", {
+      templat: "tautan_sopir",
+      isi: pesanLama.isi,
+      link_id: lama.id,
+      link_versi: 1,
+      next_attempt_at: menitLalu(0.1),
+    });
+    const r = await penjadwal(`Bearer ${rahasia}`);
+    expect(r.status).toBe(200);
+    expect((await baris(kunci("tautan-basi")))[0]).toMatchObject({
+      status: "gagal",
+      error: "Tautan sudah diganti atau tidak berlaku",
+      sent_at: null,
+      upaya: 0,
+    });
+    const baru = await baris(`tautan_sopir:${lama.id}:2`);
+    expect(baru).toHaveLength(1);
+    expect(baru[0]).toMatchObject({ status: "terkirim", link_id: lama.id, link_versi: 2 });
+    expect((await sopir("buka", { token: tokenDari(baru[0]!.isi, 2) })).status).toBe(200);
+    expect((await sopir("buka", { token: tokenLama })).status).toBe(404);
+    // Versi 1 tidak pernah diantre lagi.
+    expect(await baris(`tautan_sopir:${lama.id}:1`)).toHaveLength(1);
+  });
+
+  it("RLS Kotak keluar: admin hanya melihat pesan simulasi resi contoh", async () => {
+    const kunciTanpaResi = kunci("tanpa-resi");
+    const { error: e } = await service.from("messages_outbox").insert({
+      shipment_id: null,
+      penerima: HP,
+      saluran: "simulasi",
+      templat: "ingat_unggah",
+      isi: "Uji T4K tanpa resi",
+      idempotency_key: kunciTanpaResi,
+      next_attempt_at: "infinity",
+    });
+    expect(e).toBeNull();
+    try {
+      const { data: semua } = await service
+        .from("messages_outbox")
+        .select("id, saluran, shipment_id")
+        .or(
+          `shipment_id.in.(${Object.values(ids).join(",")}),idempotency_key.eq.${kunciTanpaResi}`,
+        );
+      const boleh = semua!
+        .filter((m) => m.saluran === "simulasi" && m.shipment_id && m.shipment_id !== ids["asli"])
+        .map((m) => m.id)
+        .sort();
+      // Ada baris whatsapp/sms, simulasi resi bukan contoh, dan baris tanpa resi yang harus tertutup.
+      expect(semua!.length).toBeGreaterThan(boleh.length + 3);
+      const { data: lihat, error } = await admin
+        .from("messages_outbox")
+        .select("id")
+        .or(
+          `shipment_id.in.(${Object.values(ids).join(",")}),idempotency_key.eq.${kunciTanpaResi}`,
+        );
+      expect(error).toBeNull();
+      expect(lihat!.map((m) => m.id).sort()).toEqual(boleh);
+      const { data: asli } = await admin
+        .from("messages_outbox")
+        .select("id")
+        .eq("shipment_id", ids["asli"]!);
+      expect(asli).toEqual([]);
+    } finally {
+      await service.from("messages_outbox").delete().eq("idempotency_key", kunciTanpaResi);
+    }
   });
 
   it("percobaan ulang WhatsApp tidak melewati batas cadangan SMS", async () => {
@@ -442,7 +606,8 @@ describe("Penjadwal: putaran dengan rahasia benar", () => {
       .from("messages_outbox")
       .select("id")
       .eq("shipment_id", ids["asli"]!)
-      .eq("templat", "otp");
+      .eq("templat", "otp")
+      .like("idempotency_key", "otp:%"); // baris otp-sms/otp-wa sisipan uji memakai kunci uji-t4k:
     expect(data).toEqual([]);
   });
 });

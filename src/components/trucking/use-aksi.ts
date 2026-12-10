@@ -6,7 +6,7 @@ import { invalidasiPod } from "@/lib/trucking";
 
 /**
  * Menjalankan satu aksi tulis pada sebuah resi: status sibuk, galat dari server (ditampilkan apa adanya),
- * toast berhasil atau gagal, lalu memuat ulang antrean dan panel detail.
+ * toast berhasil atau gagal, lalu (berhasil maupun gagal) memuat ulang antrean, panel detail, dan tugas.
  */
 export function useAksi(shipmentId: string) {
   const queryClient = useQueryClient();
@@ -18,17 +18,18 @@ export function useAksi(shipmentId: string) {
     setGalat(null);
     try {
       await fn();
+      toast.success(pesanBerhasil);
+      return true;
     } catch (e) {
       const pesan = errorMessage(e);
       setGalat(pesan);
       toast.error(pesan);
-      setSibuk(false);
       return false;
+    } finally {
+      setSibuk(false);
+      // Juga saat gagal: server mungkin sudah berubah (mis. aksi orang lain), tampilan perlu segar.
+      await invalidasiPod(queryClient, shipmentId);
     }
-    toast.success(pesanBerhasil);
-    setSibuk(false);
-    await invalidasiPod(queryClient, shipmentId);
-    return true;
   }
 
   return { sibuk, galat, setGalat, jalankan };

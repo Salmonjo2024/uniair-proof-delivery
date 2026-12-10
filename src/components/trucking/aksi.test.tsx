@@ -107,7 +107,17 @@ describe("Verifikasi: tombol Terima POD", () => {
     );
     for (const h of ["a", "b", "d", "e"]) fireEvent.click(cb(h));
     expect(screen.getByRole("button", { name: "Terima POD" })).toBeDisabled();
-    expect(screen.getByText(/hanya bisa diterima dengan pengecualian cap/)).toBeInTheDocument();
+    expect(screen.getByText(/baru aktif setelah pengecualian cap/)).toBeInTheDocument();
+  });
+
+  it("cap tidak tersedia tanpa pengecualian disetujui: terima tetap nonaktif walau (c) dicentang", () => {
+    bungkus(
+      <Verifikasi shipmentId="s1" pod={pod({ cap_tidak_tersedia: true })} pengecualian={null} />,
+    );
+    for (const h of ["a", "b", "c", "d", "e"]) fireEvent.click(cb(h));
+    expect(screen.getByRole("button", { name: "Terima POD" })).toBeDisabled();
+    expect(screen.getByText(/Sopir melaporkan cap tidak tersedia/)).toBeInTheDocument();
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("pengecualian disetujui menggantikan (c): teks nama supervisor, terima aktif, cap dikirim false", async () => {
@@ -145,21 +155,49 @@ describe("Verifikasi: tombol Terima POD", () => {
   it("galat dari server ditampilkan apa adanya (server tetap penentu)", async () => {
     rpc.mockResolvedValue({
       data: null,
-      error: {
-        message:
-          "POD tanpa cap hanya bisa diterima dengan pengecualian cap yang sudah disetujui supervisor_cs",
-      },
+      error: { message: "POD ini sudah diverifikasi oleh pengguna lain" },
     });
-    bungkus(
-      <Verifikasi shipmentId="s1" pod={pod({ cap_tidak_tersedia: true })} pengecualian={null} />,
+    bungkus(<Verifikasi shipmentId="s1" pod={pod()} pengecualian={null} />);
+    for (const h of ["a", "b", "c", "d", "e"]) fireEvent.click(cb(h));
+    fireEvent.click(screen.getByRole("button", { name: "Terima POD" }));
+    expect(await screen.findByText("POD ini sudah diverifikasi oleh pengguna lain")).toBeVisible();
+    expect(toast.error).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Terima POD" })).toBeEnabled();
+  });
+});
+
+describe("useAksi: muat ulang setelah aksi", () => {
+  it("gagal pun memuat ulang antrean, detail, dan tugas (badge nav)", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "Galat uji" } });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(["tugas", "terbuka"], { rows: [], nama: {} });
+    qc.setQueryData(["antrean-pod"], []);
+    qc.setQueryData(["pod-detail", "s1"], null);
+    render(
+      <QueryClientProvider client={qc}>
+        <Verifikasi shipmentId="s1" pod={pod()} pengecualian={null} />
+      </QueryClientProvider>,
     );
     for (const h of ["a", "b", "c", "d", "e"]) fireEvent.click(cb(h));
     fireEvent.click(screen.getByRole("button", { name: "Terima POD" }));
-    expect(
-      await screen.findByText(/hanya bisa diterima dengan pengecualian cap yang sudah/),
-    ).toBeVisible();
-    expect(toast.error).toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Terima POD" })).toBeEnabled();
+    expect(await screen.findByText("Galat uji")).toBeVisible();
+    await waitFor(() => expect(qc.getQueryState(["tugas", "terbuka"])?.isInvalidated).toBe(true));
+    expect(qc.getQueryState(["antrean-pod"])?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(["pod-detail", "s1"])?.isInvalidated).toBe(true);
+  });
+
+  it("berhasil: tugas ikut dimuat ulang (terima POD menutup tugas otomatis)", async () => {
+    rpc.mockResolvedValue({ data: "rev1", error: null });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(["tugas", "terbuka"], { rows: [], nama: {} });
+    render(
+      <QueryClientProvider client={qc}>
+        <Verifikasi shipmentId="s1" pod={pod()} pengecualian={null} />
+      </QueryClientProvider>,
+    );
+    for (const h of ["a", "b", "c", "d", "e"]) fireEvent.click(cb(h));
+    fireEvent.click(screen.getByRole("button", { name: "Terima POD" }));
+    await waitFor(() => expect(qc.getQueryState(["tugas", "terbuka"])?.isInvalidated).toBe(true));
   });
 });
 

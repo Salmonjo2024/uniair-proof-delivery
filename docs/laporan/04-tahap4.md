@@ -58,7 +58,23 @@ Tahap ini dikerjakan dalam tiga tugas.
 - **Tugas "untuk saya"** = ditugaskan ke pengguna itu, atau ke salah satu perannya tanpa pengguna tertentu. Badge di menu hanya menghitung itu. Admin dan supervisor_cs bisa beralih ke "Semua tugas".
 - **Pratinjau templat** mengganti placeholder yang dikenal dengan data contoh fiktif persis seperti `private.isi_templat` (kurung kurawal di nilai menjadi kurung biasa).
 - **Sakelar tagihan memakai konfirmasi**, sama seperti mode pesan, karena mengubah label "Siap kirim tagihan" pada semua resi sekaligus.
-- **Kotak keluar menampilkan isi pesan apa adanya**, termasuk tautan unggah resi contoh. Halaman ini hanya untuk admin (RLS `messages_outbox` juga hanya admin).
+- **Kotak keluar menampilkan isi pesan apa adanya**, termasuk tautan unggah resi contoh. Halaman ini hanya untuk admin. Sejak perbaikan akhir (lihat di bawah), RLS `messages_outbox` hanya memberi admin baris `saluran = 'simulasi'` milik resi contoh; baris whatsapp/sms dan baris tanpa resi tidak terbaca lewat API.
+
+## Perbaikan tinjauan akhir Tahap 3-5
+
+Migrasi `20261210052000_perbaikan_akhir_pesan.sql` (sudah diterapkan), Edge Function `penjadwal` (`--no-verify-jwt`) dan `sopir` di-deploy ulang. Rincian di `.superpowers/sdd/tahap-3-5/final-fix-report.md`.
+
+- **Pesan tautan sopir per (tautan, versi).** Kunci pesan kini `tautan_sopir:<link_id>:<versi>`, dengan kolom `messages_outbox.link_id`/`link_versi` dan `pod_upload_links.pesan_versi` (versi yang pesannya sudah diantre).
+  - Penjadwal meminta pesan untuk tautan aktif sopir saat ini yang versinya belum punya pesan, termasuk tautan yang diterbitkan staf ("Tampilkan tautan") atau diterbitkan ulang. Sebelumnya tautan staf tidak pernah dikirim otomatis.
+  - `penjadwal_antre_tautan(_link_id, _versi, _tautan, _mode)` mengunci baris tautan dan menolak versi yang bukan versi aktif (`tidak_berlaku`). Pengirim menandai pesan tautan versi lama yang masih antre sebagai gagal ("Tautan sudah diganti atau tidak berlaku"), jadi token mati tidak pernah terkirim.
+  - Tautan yang sudah ada sebelum migrasi dianggap sudah ditangani (`pesan_versi` awal 1), supaya tidak ada kiriman massal mundur.
+  - Dialog tautan menyebut bahwa tautan yang ditampilkan atau diterbitkan ulang juga dikirim otomatis ke sopir dalam beberapa menit.
+- **Token dan kode OTP tidak disimpan untuk saluran sungguhan.** Baris whatsapp/sms menyimpan `{tautan}`/`{kode}`. Pengirim merangkai tautan dari `link_id`/`link_versi` saat kirim. OTP hanya dikirim lewat jalur segera saat sopir meminta (termasuk cadangan SMS di jalur itu); baris OTP saluran sungguhan di antrean ditandai gagal dan tidak dicadangkan SMS.
+- **Pengirim tidak mengambil whatsapp/sms selama mode efektif bukan `langsung`.** Pesan itu tetap antre tanpa upaya.
+- **`ingat_unggah` hanya bila pesan tautan versi aktif sudah ada** (bukan gagal), supaya pengingat tidak mendahului tautannya.
+- **Tugas `vendor_belum_unggah` ditutup** saat foto diunggah (trigger `tutup_tugas_resi` pada `photo_status`) atau saat resi tidak lagi dikerjakan sopir vendor itu (ganti sopir atau vendor), ditambah sapuan di setiap putaran penjadwal.
+
+Uji: `tahap4.db.test.ts` (29 uji), `tahap4-pengirim.db.test.ts` (20 uji), `supabase/functions/_shared/pesan_test.ts` (Deno, 5 uji). Lihat tabel suite di `05-tahap5.md`.
 
 ## Uji "Selesai bila"
 
@@ -139,7 +155,7 @@ Tidak diuji pada tugas ini: mode langsung lewat layar (sengaja, karena basis dat
 - **Penyedia WhatsApp Business dan SMS belum dipilih.** Adapter `whatsapp` dan `sms` berhenti di `kirimKePenyedia` dengan galat "Format permintaan penyedia … belum diterapkan"; nama secret yang disiapkan: `WHATSAPP_API_URL`, `WHATSAPP_API_TOKEN`, `WHATSAPP_SENDER`, `SMS_API_URL`, `SMS_API_TOKEN`, `SMS_SENDER`. Selama itu, resi asli tidak menerima tautan, OTP (503), maupun pengingat. Perlu keputusan pemilik produk: penyedia mana, lalu format API-nya.
 - **Templat WhatsApp perlu persetujuan Meta.** Pesan WhatsApp Business di luar jendela 24 jam harus memakai templat yang disetujui Meta. Teks di `message_templates` saat ini teks bebas; setelah penyedia dipilih, setiap kode perlu dipetakan ke templat yang disetujui (nama templat dan urutan parameter), dan supervisor_cs tidak bisa mengubah teks WhatsApp sesukanya tanpa pengajuan ulang ke Meta.
 - **Hari libur belum diisi** (tabel `holidays` kosong). Sampai diisi, libur nasional dan cuti bersama dihitung sebagai hari kerja, sehingga pengingat dan tugas kertas asli bisa muncul lebih cepat dari seharusnya. Admin perlu mengisi daftar periode pilot di Pengaturan > Hari libur.
-- **Hak baca default pg_net (butir keamanan terbuka, untuk tinjauan akhir).** Ekstensi `pg_net` (dipakai cron) membuat `net.http_request_queue` dan `net._http_response` tanpa RLS, dan peran `anon` serta `authenticated` punya `SELECT` pada keduanya dan `USAGE` pada skema `net` (diperiksa dengan `has_table_privilege`). Skema `net` tidak diekspos lewat API (`/rest/v1` dengan `Accept-Profile: net` menjawab `PGRST106`, hanya `public, graphql_public`), jadi tidak terbaca dari aplikasi. Isi antrean memuat header Authorization penjadwal selama permintaan belum terkirim (milidetik); respons hanya berisi hitungan. Belum ditangani; diusulkan `revoke` untuk `anon, authenticated` pada tinjauan keamanan akhir.
+- **Hak default pg_net (butir keamanan terbuka; rincian hak lengkap di `05-tahap5.md`, Risiko keamanan).** Ekstensi `pg_net` (dipakai cron) membuat `net.http_request_queue` dan `net._http_response` tanpa RLS, dan peran `anon` serta `authenticated` punya hak penuh (termasuk `SELECT`, `INSERT`, `UPDATE`, `DELETE`) pada keduanya, `EXECUTE` pada `net.http_*`, dan `USAGE` pada skema `net` (diperiksa dengan `has_table_privilege`). Skema `net` tidak diekspos lewat API (`/rest/v1` dengan `Accept-Profile: net` menjawab `PGRST106`, hanya `public, graphql_public`), jadi tidak terbaca dari aplikasi. Isi antrean memuat header Authorization penjadwal selama permintaan belum terkirim (milidetik); respons hanya berisi hitungan. Hak ini dimiliki `supabase_admin` sehingga tidak bisa dicabut lewat migrasi (peran `postgres`); dicatat sebagai risiko terbuka di `05-tahap5.md`.
 - **Cron hidup di basis data bersama.** Penjadwal sudah membuat tautan, pengingat simulasi, dan tugas untuk resi contoh seed (dan untuk resi buatan tangan `RS-CONTOH-110`/`RS-CONTOH-619`). Staf akan melihat tugas itu di halaman Tugas.
 - **Tugas tidak dipindah saat CS resi berganti.** Tugas `cs_24j`/`asli_3hk` yang sudah ditugaskan ke CS lama tetap miliknya sampai tertutup.
 - **WhatsApp "terkirim" berarti diterima penyedia**, bukan sampai di HP sopir. Laporan pengiriman (webhook) dari penyedia belum ada.

@@ -228,7 +228,12 @@ describe("Selesai bila: tautan kedaluwarsa atau dicabut ditolak", () => {
   it("token palsu atau rusak mendapat jawaban yang sama persis dengan tautan dicabut", async () => {
     const asli = tokenDari((await tautan(admin.jwt, ids["versi"]!)).body["url"]);
     const [id, versi, mac] = asli.split(".");
-    const palsu = [`${id}.${versi}.${mac!.slice(0, -2)}AA`, `${id}.9.${mac}`, "abc", ""];
+    // MAC diubah di karakter pertama (6 bit penuh dari byte pertama), jadi selalu berbeda dari MAC
+    // asli. Mengganti dua karakter terakhir dengan "AA" sama dengan token asli bila byte terakhir MAC
+    // kebetulan 0x00 (peluang 1/256), dan pernah membuat uji ini gagal palsu.
+    const macPalsu = `${mac![0] === "A" ? "B" : "A"}${mac!.slice(1)}`;
+    expect(macPalsu).not.toBe(mac);
+    const palsu = [`${id}.${versi}.${macPalsu}`, `${id}.9.${mac}`, "abc", ""];
     const dicabut = await sopir("buka", {
       token: "AAAAAAAAAAAAAAAAAAAAAA.1.AAAAAAAAAAAAAAAAAAAAAA",
     });

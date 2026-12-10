@@ -101,6 +101,20 @@ const pod: Record<string, { podId: string; sesi: string; token: string }> = {};
 let admin: Akun, supervisor: Akun, csA: Akun, csB: Akun, trucking: Akun, vendor: Akun;
 let drv: Record<"uniair" | "vendorSatu" | "vendorDua" | "baru" | "nonaktif", string>;
 let vendorSatuId: string;
+// Nilai billing_requires_original sebelum uji (keputusan keuangan masih terbuka): dibaca di
+// beforeAll, dan hanya dikembalikan persis ke nilai itu bila uji ini mengubahnya.
+let billingAwal: boolean | null = null;
+let billingDiubah = false;
+
+async function pulihkanBilling() {
+  if (!billingDiubah || billingAwal === null) return;
+  const { error } = await service
+    .from("settings")
+    .update({ value: billingAwal })
+    .eq("key", "billing_requires_original");
+  if (error) throw new Error(`billing_requires_original gagal dipulihkan: ${error.message}`);
+  billingDiubah = false;
+}
 
 const jamLalu = (jam: number) => new Date(Date.now() - jam * 3600_000).toISOString();
 
@@ -190,6 +204,16 @@ async function hapusFolder(prefix: string) {
 }
 
 beforeAll(async () => {
+  const { data: billing, error: billingErr } = await service
+    .from("settings")
+    .select("value")
+    .eq("key", "billing_requires_original")
+    .single();
+  if (billingErr) throw billingErr;
+  if (typeof billing.value !== "boolean") {
+    throw new Error("billing_requires_original harus boolean sebelum uji");
+  }
+  billingAwal = billing.value;
   // Putaran cron sungguhan (penjadwal tiap 5 menit) tidak menyentuh resi uji ini selama uji berjalan.
   const kecuali = await service.from("penjadwal_kecuali_uji").insert({ awalan: PREFIX });
   if (kecuali.error) throw kecuali.error;
@@ -260,7 +284,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await service.from("settings").update({ value: true }).eq("key", "billing_requires_original");
+  await pulihkanBilling();
   // Outbox dihapus sebelum resi (shipment_id menjadi null saat resi dihapus).
   for (const id of Object.values(ids)) {
     await service.from("messages_outbox").delete().eq("shipment_id", id);
@@ -669,18 +693,21 @@ describe("Kertas asli diterima", () => {
     const baca = async () =>
       (await csA.client.from("antrean_pod").select("siap_tagih").eq("id", ids["cap"]!).single())
         .data!.siap_tagih;
-    // Resi "cap": foto DITERIMA, kertas asli belum.
-    expect(await baca()).toBe(false);
+    // Resi "cap": foto DITERIMA, kertas asli belum: siap_tagih = tidak butuh kertas asli.
+    const awal = billingAwal === true;
+    expect(await baca()).toBe(!awal);
     try {
-      await service
+      billingDiubah = true;
+      const { error } = await service
         .from("settings")
-        .update({ value: false })
+        .update({ value: !awal })
         .eq("key", "billing_requires_original");
-      expect(await baca()).toBe(true);
+      expect(error).toBeNull();
+      expect(await baca()).toBe(awal);
     } finally {
-      await service.from("settings").update({ value: true }).eq("key", "billing_requires_original");
+      await pulihkanBilling();
     }
-    expect(await baca()).toBe(false);
+    expect(await baca()).toBe(!awal);
   });
 });
 
