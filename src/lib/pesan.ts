@@ -324,7 +324,7 @@ export async function simpanTemplat(queryClient: QueryClient, kode: string, isi:
 }
 
 // ---------------------------------------------------------------------------
-// Kotak keluar simulasi (admin; RLS messages_outbox hanya untuk admin)
+// Kotak keluar simulasi (RLS messages_outbox: admin, saluran simulasi, resi contoh saja)
 // ---------------------------------------------------------------------------
 
 export const KOTAK_KELUAR_KEY = ["kotak-keluar"] as const;

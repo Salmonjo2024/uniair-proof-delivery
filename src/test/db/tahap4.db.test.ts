@@ -26,6 +26,9 @@ async function login(email: string): Promise<Akun> {
 
 const STAMP = Date.now();
 const PREFIX = `RS-CONTOH-UJI-T4-${STAMP}-`;
+// Resi uji di luar daftar pengecualian cron (tanpa no_ti dan arrival, jadi cron tidak menyentuhnya):
+// penimpaan mode pada penjadwal_antre_tautan harus ditolak untuknya.
+const RESI_TANPA_KECUALI = `RS-CONTOH-UJI-T4N-${STAMP}`;
 const HP_KOORDINATOR = "+628000000095";
 // Senin 30-11-2026: hari libur uji, dibuat lewat tambah_hari_libur dan dihapus di akhir.
 const LIBUR = "2026-11-30";
@@ -56,8 +59,12 @@ type Tautan = {
   driver_id: string;
   hp: string;
   saluran: string;
-  idempotency_key: string;
+  link_id: string | null;
+  versi: number | null;
+  idempotency_key: string | null;
 };
+type HasilTerbit = { ok: boolean; link_id: string; versi: number; baru: boolean; kode?: string };
+type HasilAntre = { ok: boolean; baru?: boolean; kode?: string; saluran?: string };
 type Hasil = {
   mode_pesan: string;
   uji: boolean;
@@ -170,6 +177,55 @@ async function podBaru(key: string, versi: number): Promise<string> {
   return data.id;
 }
 
+// Prasyarat "tautan sudah dikirim ke sopir" untuk resi dengan arrival tetap di masa lalu (masa berlaku
+// tautan dihitung dari now() di penjadwal_terbitkan_tautan/penjadwal_antre_tautan, jadi alur
+// sungguhan tidak bisa dipakai untuk arrival 26-11): tautan aktif buatan penjadwal plus pesan
+// tautan_sopir untuk versinya, sama bentuknya dengan hasil penjadwal_antre_tautan. Pesan dibuat dengan
+// next_attempt_at = 'infinity' (tidak pernah dikirim).
+async function tautanTerkirim(key: string, driverId: string): Promise<string> {
+  const { data: l, error } = await service
+    .from("pod_upload_links")
+    .insert({ shipment_id: ids[key]!, driver_id: driverId, saluran: "simulasi", pesan_versi: 1 })
+    .select("id")
+    .single();
+  if (error) throw error;
+  const { data: d } = await service.from("drivers").select("hp").eq("id", driverId).single();
+  const kunciTautan = `tautan_sopir:${l.id}:1`;
+  const { error: mErr } = await service.from("messages_outbox").insert({
+    shipment_id: ids[key]!,
+    penerima: d!.hp,
+    saluran: "simulasi",
+    templat: "tautan_sopir",
+    isi: "[SIMULASI] Uniair POD: tautan uji T4",
+    idempotency_key: kunciTautan,
+    kejadian: kunciTautan,
+    link_id: l.id,
+    link_versi: 1,
+    next_attempt_at: "infinity",
+  });
+  if (mErr) throw mErr;
+  return l.id;
+}
+
+async function terbit(key: string, driverId = drvUniair): Promise<HasilTerbit> {
+  const { data, error } = await service.rpc("penjadwal_terbitkan_tautan", {
+    _shipment_id: ids[key]!,
+    _driver_id: driverId,
+  });
+  if (error) throw error;
+  return data as unknown as HasilTerbit;
+}
+
+async function antre(linkId: string, versi: number, tautan: string, mode?: string) {
+  const { data, error } = await service.rpc("penjadwal_antre_tautan", {
+    _link_id: linkId,
+    _versi: versi,
+    _tautan: tautan,
+    ...(mode ? { _mode: mode } : {}),
+  });
+  return { data: data as unknown as HasilAntre | null, error };
+}
+
 beforeAll(async () => {
   // Putaran cron sungguhan (penjadwal tiap 5 menit) tidak menyentuh resi uji ini selama uji berjalan.
   const kecuali = await service.from("penjadwal_kecuali_uji").insert({ awalan: PREFIX });
@@ -249,6 +305,8 @@ beforeAll(async () => {
     buatResi("koreksi", { arrival_at: wib("2026-12-07T09:00:00") }),
     buatResi("tautan", { no_ti: "TI-UJI-T4" }),
     buatResi("tautanstaf", { no_ti: "TI-UJI-T4" }),
+    buatResi("vUnggah", { arrival_at: ARRIVAL, driver_id: drvVendor, vendor_id: vendorSatuId }),
+    buatResi("vGanti", { arrival_at: ARRIVAL, driver_id: drvVendor, vendor_id: vendorSatuId }),
     buatResi("lgsContoh", { no_ti: "TI-UJI-T4", arrival_at: jamLalu(3) }),
     buatResi("lgsAsli", { no_ti: "TI-UJI-T4", arrival_at: jamLalu(3), is_sample: false }),
     buatResi("lgsLama", {
@@ -281,6 +339,7 @@ afterAll(async () => {
     await service.from("messages_outbox").delete().eq("shipment_id", id);
   }
   await service.from("shipments").delete().like("no_resi", `${PREFIX}%`);
+  await service.from("shipments").delete().eq("no_resi", RESI_TANPA_KECUALI);
   await service.from("penjadwal_kecuali_uji").delete().eq("awalan", PREFIX);
 });
 
@@ -302,12 +361,29 @@ describe("Selesai bila: setiap pengingat dan tugas muncul tepat satu kali, tidak
     const diminta = h.kirim_tautan.map((k) => namaDari(k.shipment_id)).sort();
     expect(diminta).toEqual(["uniair", "vendor"]);
     const u = h.kirim_tautan.find((k) => k.shipment_id === ids["uniair"])!;
+    // Belum ada tautan aktif: penjadwal akan menerbitkan tautan baru (link_id dan kunci belum ada).
     expect(u).toMatchObject({
       driver_id: drvUniair,
       hp: HP_UNIAIR,
       saluran: "simulasi",
-      idempotency_key: `tautan_sopir:${ids["uniair"]}:${drvUniair}`,
+      link_id: null,
+      versi: null,
+      idempotency_key: null,
     });
+    await cekSemua();
+  });
+
+  it("arrival + 3 jam tanpa pesan tautan: ingat_unggah tidak diantre (tautan belum pernah dikirim)", async () => {
+    const h = await langkah(tambahJam(ARRIVAL, 3), T);
+    expect(total(h)).toBe(0);
+    await cekSemua();
+    // Tautan dan pesannya dikirim (prasyarat langkah berikutnya).
+    await tautanTerkirim("uniair", drvUniair);
+    await tautanTerkirim("vendor", drvVendor);
+    pesanDiharapkan.push(
+      `uniair|tautan_sopir|simulasi|${HP_UNIAIR}`,
+      `vendor|tautan_sopir|simulasi|${HP_VENDOR}`,
+    );
     await cekSemua();
   });
 
@@ -518,6 +594,7 @@ describe("pesan unggah_ulang per penolakan", () => {
 describe("arrival yang dikoreksi", () => {
   it("dihitung ulang dari arrival baru; tugas dari arrival lama tertutup otomatis", async () => {
     const a1 = wib("2026-12-07T09:00:00");
+    await tautanTerkirim("koreksi", drvUniair);
     const h0 = await langkah(tambahJam(a1, 49), ["koreksi"]);
     expect(h0.pesan["ingat_unggah"]).toBe(1);
     expect(h0.tugas).toMatchObject({ cs_24j: 1, eskalasi_48j: 2 });
@@ -550,36 +627,38 @@ describe("arrival yang dikoreksi", () => {
     expect(h3.tugas["cs_24j"]).toBe(1);
     expect(total(h3)).toBe(1);
     expect(await tugas(["koreksi"], "terbuka")).toEqual([`koreksi|cs_24j|${csA.id}`]);
-    expect(await pesan(["koreksi"])).toHaveLength(2);
+    expect(await pesan(["koreksi"])).toEqual(
+      [
+        "koreksi|ingat_unggah|simulasi|+628000000001",
+        "koreksi|ingat_unggah|simulasi|+628000000001",
+        "koreksi|tautan_sopir|simulasi|+628000000001",
+      ].sort(),
+    );
   });
 });
 
 describe("tautan otomatis untuk penjadwal", () => {
-  it("permintaan, penerbitan tanpa staf, antre pesan, lalu tidak diminta lagi", async () => {
+  it("permintaan, penerbitan tanpa staf, antre pesan per (tautan, versi), lalu tidak diminta lagi", async () => {
     const id = ids["tautan"]!;
     let h = await tick(undefined, ["tautan"]);
-    expect(h.kirim_tautan.map((k) => k.shipment_id)).toEqual([id]);
+    expect(h.kirim_tautan.map((k) => [k.shipment_id, k.link_id])).toEqual([[id, null]]);
     expect(await pesan(["tautan"])).toEqual([]); // penjadwal tidak mengantre tautan_sopir sendiri
 
-    const { data: t1, error } = await service.rpc("penjadwal_terbitkan_tautan", {
-      _shipment_id: id,
-      _driver_id: drvUniair,
-    });
-    expect(error).toBeNull();
-    const r1 = t1 as { ok: boolean; link_id: string; versi: number; baru: boolean };
+    const r1 = await terbit("tautan");
     expect(r1).toMatchObject({ ok: true, versi: 1, baru: true });
-    const { data: t2 } = await service.rpc("penjadwal_terbitkan_tautan", {
-      _shipment_id: id,
-      _driver_id: drvUniair,
+    expect(await terbit("tautan")).toMatchObject({
+      ok: true,
+      link_id: r1.link_id,
+      versi: 1,
+      baru: false,
     });
-    expect(t2).toMatchObject({ ok: true, link_id: r1.link_id, versi: 1, baru: false });
 
     const { data: link } = await service
       .from("pod_upload_links")
-      .select("created_by, status")
+      .select("created_by, status, pesan_versi")
       .eq("id", r1.link_id)
       .single();
-    expect(link).toEqual({ created_by: null, status: "aktif" });
+    expect(link).toEqual({ created_by: null, status: "aktif", pesan_versi: null });
     const { data: audit } = await service
       .from("audit_logs")
       .select("actor_id")
@@ -588,62 +667,205 @@ describe("tautan otomatis untuk penjadwal", () => {
       .eq("aksi", "insert");
     expect(audit).toEqual([{ actor_id: null }]);
 
-    const { data: salah } = await service.rpc("penjadwal_antre_tautan", {
-      _shipment_id: id,
-      _driver_id: drvUniair,
-      _tautan: "javascript:alert(1)",
+    // Tautan aktif tanpa pesan (mis. penjadwal terhenti di tengah) diminta lagi dengan versinya.
+    h = await tick(undefined, ["tautan"]);
+    expect(h.kirim_tautan).toMatchObject([
+      { link_id: r1.link_id, versi: 1, idempotency_key: `tautan_sopir:${r1.link_id}:1` },
+    ]);
+
+    expect((await antre(r1.link_id, 1, "javascript:alert(1)")).data).toMatchObject({
+      ok: false,
+      kode: "tautan_tidak_valid",
     });
-    expect(salah).toMatchObject({ ok: false, kode: "tautan_tidak_valid" });
-    const { data: panjang } = await service.rpc("penjadwal_antre_tautan", {
-      _shipment_id: id,
-      _driver_id: drvUniair,
-      _tautan: `https://contoh.invalid/p/${"a".repeat(500)}`,
-    });
-    expect(panjang).toMatchObject({ ok: false, kode: "tautan_tidak_valid" });
+    expect(
+      (await antre(r1.link_id, 1, `https://contoh.invalid/p/${"a".repeat(500)}`)).data,
+    ).toMatchObject({ ok: false, kode: "tautan_tidak_valid" });
     const tautan = "https://contoh.invalid/p/token-uji";
-    const { data: a1 } = await service.rpc("penjadwal_antre_tautan", {
-      _shipment_id: id,
-      _driver_id: drvUniair,
-      _tautan: tautan,
+    // Versi yang tidak sama dengan versi tautan aktif ditolak.
+    expect((await antre(r1.link_id, 2, tautan)).data).toMatchObject({
+      ok: false,
+      kode: "tidak_berlaku",
     });
-    expect(a1).toMatchObject({ ok: true, baru: true, saluran: "simulasi" });
-    const { data: a2 } = await service.rpc("penjadwal_antre_tautan", {
-      _shipment_id: id,
-      _driver_id: drvUniair,
-      _tautan: tautan,
-    });
-    expect(a2).toMatchObject({ ok: true, baru: false });
+    // Dua putaran bersamaan untuk (tautan, versi) yang sama: tepat satu pesan.
+    const [x, y] = await Promise.all([antre(r1.link_id, 1, tautan), antre(r1.link_id, 1, tautan)]);
+    expect([x.data!.baru, y.data!.baru].sort()).toEqual([false, true]);
+    expect([x.data, y.data].find((d) => d!.baru)).toMatchObject({ ok: true, saluran: "simulasi" });
+    expect((await antre(r1.link_id, 1, tautan)).data).toMatchObject({ ok: true, baru: false });
     const { data: m } = await service
       .from("messages_outbox")
-      .select("isi, idempotency_key, status")
+      .select("isi, idempotency_key, status, link_id, link_versi")
       .eq("shipment_id", id)
       .single();
-    expect(m!.idempotency_key).toBe(`tautan_sopir:${id}:${drvUniair}`);
-    expect(m!.status).toBe("antre");
+    expect(m).toMatchObject({
+      idempotency_key: `tautan_sopir:${r1.link_id}:1`,
+      status: "antre",
+      link_id: r1.link_id,
+      link_versi: 1,
+    });
+    // Simulasi (resi contoh): URL lengkap boleh disimpan untuk Kotak keluar admin.
     expect(m!.isi).toContain(tautan);
     expect(m!.isi).toContain("7 hari setelah barang tiba");
+    const { data: l2 } = await service
+      .from("pod_upload_links")
+      .select("pesan_versi, saluran")
+      .eq("id", r1.link_id)
+      .single();
+    expect(l2).toEqual({ pesan_versi: 1, saluran: "simulasi" });
 
     h = await tick(undefined, ["tautan"]);
     expect(h.kirim_tautan).toEqual([]);
-    const { data: t3 } = await service.rpc("penjadwal_terbitkan_tautan", {
-      _shipment_id: id,
-      _driver_id: drvUniair,
-    });
-    expect(t3).toMatchObject({ ok: false, kode: "tidak_perlu" });
+    expect(await terbit("tautan")).toMatchObject({ ok: false, kode: "tidak_perlu" });
   });
 
-  it("tautan yang diterbitkan staf tidak diminta ulang; resi bukan contoh tidak diminta", async () => {
-    const { error } = await admin.client.rpc("terbitkan_tautan_sopir", {
+  it("terbitkan ulang oleh staf: pesan baru untuk versi baru, versi lama tidak diantre lagi", async () => {
+    const id = ids["tautan"]!;
+    const { data: ulang, error } = await admin.client.rpc("terbitkan_tautan_sopir", {
+      _shipment_id: id,
+      _ulang: true,
+    });
+    expect(error).toBeNull();
+    const v2 = ulang![0]!;
+    expect(v2.versi).toBe(2);
+    const h = await tick(undefined, ["tautan"]);
+    expect(h.kirim_tautan).toMatchObject([
+      { link_id: v2.link_id, versi: 2, idempotency_key: `tautan_sopir:${v2.link_id}:2` },
+    ]);
+    // Antrean untuk versi lama (token yang sudah mati) ditolak.
+    expect((await antre(v2.link_id, 1, "https://contoh.invalid/p/lama")).data).toMatchObject({
+      ok: false,
+      kode: "tidak_berlaku",
+    });
+    expect(await terbit("tautan")).toMatchObject({
+      ok: true,
+      link_id: v2.link_id,
+      versi: 2,
+      baru: false,
+    });
+    expect((await antre(v2.link_id, 2, "https://contoh.invalid/p/baru")).data).toMatchObject({
+      ok: true,
+      baru: true,
+    });
+    const { data: rows } = await service
+      .from("messages_outbox")
+      .select("idempotency_key, link_versi")
+      .eq("shipment_id", id)
+      .order("link_versi");
+    expect(rows).toEqual([
+      { idempotency_key: `tautan_sopir:${v2.link_id}:1`, link_versi: 1 },
+      { idempotency_key: `tautan_sopir:${v2.link_id}:2`, link_versi: 2 },
+    ]);
+    expect((await tick(undefined, ["tautan"])).kirim_tautan).toEqual([]);
+  });
+
+  it("tautan staf yang dibuka sebelum putaran (dialog) tetap dikirim sekali; resi bukan contoh tidak", async () => {
+    // "Tampilkan tautan" di dialog = terbitkan_tautan_sopir(false) sebelum penjadwal berjalan.
+    const { data: staf, error } = await admin.client.rpc("terbitkan_tautan_sopir", {
       _shipment_id: ids["tautanstaf"]!,
     });
     expect(error).toBeNull();
-    const h = await tick(undefined, ["tautanstaf", "bukan"]);
+    const l = staf![0]!;
+    let h = await tick(undefined, ["tautanstaf", "bukan"]);
+    expect(h.kirim_tautan).toMatchObject([
+      { shipment_id: ids["tautanstaf"], link_id: l.link_id, versi: 1 },
+    ]);
+    // Penjadwal memakai tautan staf itu (tanpa menaikkan versi), lalu mengantre pesannya sekali.
+    expect(await terbit("tautanstaf")).toMatchObject({
+      ok: true,
+      link_id: l.link_id,
+      versi: 1,
+      baru: false,
+    });
+    expect((await antre(l.link_id, 1, "https://contoh.invalid/p/staf")).data).toMatchObject({
+      ok: true,
+      baru: true,
+    });
+    expect((await antre(l.link_id, 1, "https://contoh.invalid/p/staf")).data).toMatchObject({
+      ok: true,
+      baru: false,
+    });
+    h = await tick(undefined, ["tautanstaf", "bukan"]);
     expect(h.kirim_tautan).toEqual([]);
-    const { data } = await service.rpc("penjadwal_terbitkan_tautan", {
-      _shipment_id: ids["bukan"]!,
+    expect(await pesan(["tautanstaf"])).toEqual(["tautanstaf|tautan_sopir|simulasi|+628000000001"]);
+    expect(await terbit("bukan")).toMatchObject({ ok: false, kode: "tidak_perlu" });
+
+    // Tautan yang dicabut staf tidak diterbitkan ulang otomatis.
+    const { error: cabutErr } = await admin.client.rpc("cabut_tautan_sopir", {
+      _shipment_id: ids["tautanstaf"]!,
+    });
+    expect(cabutErr).toBeNull();
+    expect((await tick(undefined, ["tautanstaf"])).kirim_tautan).toEqual([]);
+  });
+
+  it("penimpaan mode pada penjadwal_antre_tautan hanya untuk resi uji yang dikecualikan", async () => {
+    const { data: sh, error } = await service
+      .from("shipments")
+      .insert({
+        no_resi: RESI_TANPA_KECUALI,
+        customer: "PT Uji Penjadwal",
+        alamat: "Jl. Uji Penjadwal 4",
+        jumlah_koli: 1,
+        driver_id: drvUniair,
+        cs_id: csA.id,
+        is_sample: true,
+      })
+      .select("id")
+      .single();
+    expect(error).toBeNull();
+    const { data: l } = await service
+      .from("pod_upload_links")
+      .insert({ shipment_id: sh!.id, driver_id: drvUniair })
+      .select("id")
+      .single();
+    const r = await antre(l!.id, 1, "https://contoh.invalid/p/x", "langsung");
+    expect(r.error?.code).toBe("22023");
+    const { count } = await service
+      .from("messages_outbox")
+      .select("id", { count: "exact", head: true })
+      .eq("shipment_id", sh!.id);
+    expect(count).toBe(0);
+    await service.from("shipments").delete().eq("id", sh!.id);
+  });
+});
+
+describe("tugas vendor_belum_unggah ditutup otomatis", () => {
+  const vendorTugas = (key: string) => vendorUsers.map((u) => `${key}|vendor_belum_unggah|${u}`);
+
+  it("saat foto sudah diunggah (trigger) dan lewat sapuan penjadwal", async () => {
+    const h = await langkah(tambahJam(ARRIVAL, 25), ["vUnggah"]);
+    expect(h.tugas["vendor_belum_unggah"]).toBe(vendorUsers.length);
+    expect(await tugas(["vUnggah"], "terbuka")).toEqual(
+      [`vUnggah|cs_24j|${csA.id}`, ...vendorTugas("vUnggah")].sort(),
+    );
+    await podBaru("vUnggah", 1); // foto MENUNGGU_VERIFIKASI
+    expect(await tugas(["vUnggah"], "terbuka")).toEqual([`vUnggah|cs_24j|${csA.id}`]);
+    expect(await tugas(["vUnggah"], "selesai")).toEqual(vendorTugas("vUnggah").sort());
+
+    // Sapuan cadangan: tugas vendor yang terbuka lagi ditutup putaran berikutnya.
+    await service
+      .from("tasks")
+      .update({ status: "terbuka", closed_at: null })
+      .eq("shipment_id", ids["vUnggah"]!)
+      .eq("jenis", "vendor_belum_unggah");
+    const h2 = await tick(tambahJam(ARRIVAL, 26), ["vUnggah"]);
+    expect(h2.tugas_ditutup).toBe(vendorUsers.length);
+    expect(await tugas(["vUnggah"], "terbuka")).toEqual([`vUnggah|cs_24j|${csA.id}`]);
+  });
+
+  it("saat resi tidak lagi dikerjakan sopir vendor itu (ganti sopir)", async () => {
+    await langkah(tambahJam(ARRIVAL, 25), ["vGanti"]);
+    expect(await tugas(["vGanti"], "terbuka")).toEqual(
+      [`vGanti|cs_24j|${csA.id}`, ...vendorTugas("vGanti")].sort(),
+    );
+    const { error } = await admin.client.rpc("ganti_sopir", {
+      _shipment_id: ids["vGanti"]!,
       _driver_id: drvUniair,
     });
-    expect(data).toMatchObject({ ok: false, kode: "tidak_perlu" });
+    expect(error).toBeNull();
+    expect(await tugas(["vGanti"], "terbuka")).toEqual([`vGanti|cs_24j|${csA.id}`]);
+    // Sopir Uniair: tidak ada tugas atau pesan vendor baru.
+    const h = await langkah(tambahJam(ARRIVAL, 26), ["vGanti"]);
+    expect(h.tugas["vendor_belum_unggah"]).toBe(0);
+    expect(await tugas(["vGanti"], "terbuka")).toEqual([`vGanti|cs_24j|${csA.id}`]);
   });
 });
 
@@ -696,6 +918,32 @@ describe("mode pesan langsung", () => {
     expect(h0.mode_pesan).toBe("langsung");
     expect(total(h0)).toBe(0);
     expect(await pesan(["lgsContoh", "lgsAsli"])).toEqual([]);
+    expect(h0.kirim_tautan.map((k) => [namaDari(k.shipment_id), k.saluran])).toEqual([
+      ["lgsAsli", "whatsapp"],
+    ]);
+
+    // Pesan tautan lewat whatsapp (penimpaan mode uji): token tidak disimpan, hanya {tautan}.
+    const { data: l, error: lErr } = await service
+      .from("pod_upload_links")
+      .insert({ shipment_id: ids["lgsAsli"]!, driver_id: drvUniair })
+      .select("id")
+      .single();
+    expect(lErr).toBeNull();
+    const url = "https://uniair-proof-delivery.lovable.app/p/token-rahasia-uji";
+    const a = await antre(l!.id, 1, url, "langsung");
+    expect(a.error).toBeNull();
+    expect(a.data).toMatchObject({ ok: true, baru: true, saluran: "whatsapp" });
+    const { data: mt } = await service
+      .from("messages_outbox")
+      .select("isi, link_id, link_versi, next_attempt_at")
+      .eq("shipment_id", ids["lgsAsli"]!)
+      .eq("templat", "tautan_sopir")
+      .single();
+    expect(mt).toMatchObject({ link_id: l!.id, link_versi: 1, next_attempt_at: "infinity" });
+    expect(mt!.isi).toContain("{tautan}");
+    expect(mt!.isi).not.toContain("token-rahasia-uji");
+    expect(mt!.isi).not.toMatch(/https?:\/\//);
+    expect(mt!.isi.startsWith("[SIMULASI]")).toBe(false);
 
     // Aktif sejak 10 jam lalu: ingat_unggah lgsAsli diantre lewat whatsapp, resi contoh tidak.
     const lama = { mode: "langsung", sejak: jamLalu(10) } as const;
@@ -704,14 +952,14 @@ describe("mode pesan langsung", () => {
     expect(total(h)).toBe(1);
     expect(await pesan(["lgsContoh", "lgsAsli"])).toEqual([
       "lgsAsli|ingat_unggah|whatsapp|+628000000001",
+      "lgsAsli|tautan_sopir|whatsapp|+628000000001",
     ]);
-    expect(h.kirim_tautan.map((k) => [namaDari(k.shipment_id), k.saluran])).toEqual([
-      ["lgsAsli", "whatsapp"],
-    ]);
+    expect(h.kirim_tautan).toEqual([]); // pesan tautan versi ini sudah ada
     const { data: m } = await service
       .from("messages_outbox")
       .select("isi, status, next_attempt_at")
       .eq("shipment_id", ids["lgsAsli"]!)
+      .eq("templat", "ingat_unggah")
       .single();
     expect(m!.isi.startsWith("[SIMULASI]")).toBe(false);
     // Pesan dari putaran uji tidak pernah diambil pengirim.

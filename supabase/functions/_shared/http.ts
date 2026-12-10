@@ -14,6 +14,15 @@ export function allowedOrigin(origin: string | null): string | null {
   return origin && ALLOWED_ORIGINS.some((re) => re.test(origin)) ? origin : null;
 }
 
+/**
+ * URL dasar halaman sopir (/p/<token>) untuk pesan otomatis: env APP_BASE_URL bila termasuk origin
+ * yang diizinkan, selain itu URL publish Lovable (DEFAULT_ORIGIN).
+ */
+export function urlDasarSopir(): string {
+  const env = Deno.env.get("APP_BASE_URL")?.trim().replace(/\/+$/, "") ?? null;
+  return allowedOrigin(env) ?? DEFAULT_ORIGIN;
+}
+
 const BASE_HEADERS = "authorization, x-client-info, apikey, content-type";
 
 export function cors(origin: string | null, extraHeaders: string[] = []): Record<string, string> {
