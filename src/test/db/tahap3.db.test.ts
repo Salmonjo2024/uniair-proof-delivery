@@ -190,6 +190,9 @@ async function hapusFolder(prefix: string) {
 }
 
 beforeAll(async () => {
+  // Putaran cron sungguhan (penjadwal tiap 5 menit) tidak menyentuh resi uji ini selama uji berjalan.
+  const kecuali = await service.from("penjadwal_kecuali_uji").insert({ awalan: PREFIX });
+  if (kecuali.error) throw kecuali.error;
   [admin, supervisor, csA, csB, trucking, vendor] = await Promise.all([
     login("admin.contoh@example.com"),
     login("supervisor.contoh@example.com"),
@@ -269,6 +272,7 @@ afterAll(async () => {
     await hapusFolder(id);
   }
   await service.from("drivers").delete().in("hp", [HP_SOPIR_BARU, HP_SOPIR_NONAKTIF]);
+  await service.from("penjadwal_kecuali_uji").delete().eq("awalan", PREFIX);
 });
 
 describe("Selesai bila: POD tanpa cap dan tanpa pengecualian tidak bisa diterima", () => {

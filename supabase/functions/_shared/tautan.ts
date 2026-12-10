@@ -52,6 +52,14 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
+/** Membandingkan dua string rahasia tanpa membocorkan isi atau panjangnya lewat waktu proses. */
+export async function rahasiaSama(a: string, b: string): Promise<boolean> {
+  const [ha, hb] = await Promise.all(
+    [a, b].map(async (s) => new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s)))),
+  );
+  return timingSafeEqual(ha!, hb!);
+}
+
 export async function buatToken(linkId: string, versi: number): Promise<string> {
   const mac = (await hmac("LINK_SECRET", `tautan:${linkId}:${versi}`)).slice(0, 16);
   return `${b64url(uuidToBytes(linkId))}.${versi}.${b64url(mac)}`;

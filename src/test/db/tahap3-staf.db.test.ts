@@ -212,6 +212,9 @@ async function unduhJpeg(signedUrl: unknown): Promise<Uint8Array> {
 }
 
 beforeAll(async () => {
+  // Putaran cron sungguhan (penjadwal tiap 5 menit) tidak menyentuh resi uji ini selama uji berjalan.
+  const kecuali = await service.from("penjadwal_kecuali_uji").insert({ awalan: PREFIX });
+  if (kecuali.error) throw kecuali.error;
   [admin, csA, csB, trucking, vendor] = await Promise.all([
     login("admin.contoh@example.com"),
     login("cs.a.contoh@example.com"),
@@ -255,6 +258,7 @@ afterAll(async () => {
   for (const id of Object.values(ids)) {
     await hapusFolder(id);
   }
+  await service.from("penjadwal_kecuali_uji").delete().eq("awalan", PREFIX);
 });
 
 describe("pod-staf: akses dasar", () => {

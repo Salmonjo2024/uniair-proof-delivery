@@ -13,9 +13,12 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AturSandiRouteImport } from './routes/atur-sandi'
 import { Route as MasukRouteImport } from './routes/masuk'
+import { Route as AppKotakKeluarRouteImport } from './routes/_app/kotak-keluar'
+import { Route as AppPengaturanRouteImport } from './routes/_app/pengaturan'
 import { Route as AppPenggunaRouteImport } from './routes/_app/pengguna'
 import { Route as AppResiRouteImport } from './routes/_app/resi'
 import { Route as AppTruckingRouteImport } from './routes/_app/trucking'
+import { Route as AppTugasRouteImport } from './routes/_app/tugas'
 import { Route as AppVendorRouteImport } from './routes/_app/vendor'
 import { Route as PIndexRouteImport } from './routes/p.index'
 import { Route as PTokenRouteImport } from './routes/p.$token'
@@ -39,6 +42,16 @@ const MasukRoute = MasukRouteImport.update({
   path: '/masuk',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppKotakKeluarRoute = AppKotakKeluarRouteImport.update({
+  id: '/kotak-keluar',
+  path: '/kotak-keluar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPengaturanRoute = AppPengaturanRouteImport.update({
+  id: '/pengaturan',
+  path: '/pengaturan',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPenggunaRoute = AppPenggunaRouteImport.update({
   id: '/pengguna',
   path: '/pengguna',
@@ -52,6 +65,11 @@ const AppResiRoute = AppResiRouteImport.update({
 const AppTruckingRoute = AppTruckingRouteImport.update({
   id: '/trucking',
   path: '/trucking',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTugasRoute = AppTugasRouteImport.update({
+  id: '/tugas',
+  path: '/tugas',
   getParentRoute: () => AppRoute,
 } as any)
 const AppVendorRoute = AppVendorRouteImport.update({
@@ -74,9 +92,12 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/atur-sandi': typeof AturSandiRoute
   '/masuk': typeof MasukRoute
+  '/kotak-keluar': typeof AppKotakKeluarRoute
+  '/pengaturan': typeof AppPengaturanRoute
   '/pengguna': typeof AppPenggunaRoute
   '/resi': typeof AppResiRoute
   '/trucking': typeof AppTruckingRoute
+  '/tugas': typeof AppTugasRoute
   '/vendor': typeof AppVendorRoute
   '/p/$token': typeof PTokenRoute
   '/p/': typeof PIndexRoute
@@ -85,9 +106,12 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/atur-sandi': typeof AturSandiRoute
   '/masuk': typeof MasukRoute
+  '/kotak-keluar': typeof AppKotakKeluarRoute
+  '/pengaturan': typeof AppPengaturanRoute
   '/pengguna': typeof AppPenggunaRoute
   '/resi': typeof AppResiRoute
   '/trucking': typeof AppTruckingRoute
+  '/tugas': typeof AppTugasRoute
   '/vendor': typeof AppVendorRoute
   '/p/$token': typeof PTokenRoute
   '/p': typeof PIndexRoute
@@ -98,9 +122,12 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/atur-sandi': typeof AturSandiRoute
   '/masuk': typeof MasukRoute
+  '/_app/kotak-keluar': typeof AppKotakKeluarRoute
+  '/_app/pengaturan': typeof AppPengaturanRoute
   '/_app/pengguna': typeof AppPenggunaRoute
   '/_app/resi': typeof AppResiRoute
   '/_app/trucking': typeof AppTruckingRoute
+  '/_app/tugas': typeof AppTugasRoute
   '/_app/vendor': typeof AppVendorRoute
   '/p/$token': typeof PTokenRoute
   '/p/': typeof PIndexRoute
@@ -111,9 +138,12 @@ export interface FileRouteTypes {
     | '/'
     | '/atur-sandi'
     | '/masuk'
+    | '/kotak-keluar'
+    | '/pengaturan'
     | '/pengguna'
     | '/resi'
     | '/trucking'
+    | '/tugas'
     | '/vendor'
     | '/p/$token'
     | '/p/'
@@ -122,9 +152,12 @@ export interface FileRouteTypes {
     | '/'
     | '/atur-sandi'
     | '/masuk'
+    | '/kotak-keluar'
+    | '/pengaturan'
     | '/pengguna'
     | '/resi'
     | '/trucking'
+    | '/tugas'
     | '/vendor'
     | '/p/$token'
     | '/p'
@@ -134,9 +167,12 @@ export interface FileRouteTypes {
     | '/_app'
     | '/atur-sandi'
     | '/masuk'
+    | '/_app/kotak-keluar'
+    | '/_app/pengaturan'
     | '/_app/pengguna'
     | '/_app/resi'
     | '/_app/trucking'
+    | '/_app/tugas'
     | '/_app/vendor'
     | '/p/$token'
     | '/p/'
@@ -181,6 +217,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MasukRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/kotak-keluar': {
+      id: '/_app/kotak-keluar'
+      path: '/kotak-keluar'
+      fullPath: '/kotak-keluar'
+      preLoaderRoute: typeof AppKotakKeluarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/pengaturan': {
+      id: '/_app/pengaturan'
+      path: '/pengaturan'
+      fullPath: '/pengaturan'
+      preLoaderRoute: typeof AppPengaturanRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/pengguna': {
       id: '/_app/pengguna'
       path: '/pengguna'
@@ -200,6 +250,13 @@ declare module '@tanstack/react-router' {
       path: '/trucking'
       fullPath: '/trucking'
       preLoaderRoute: typeof AppTruckingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/tugas': {
+      id: '/_app/tugas'
+      path: '/tugas'
+      fullPath: '/tugas'
+      preLoaderRoute: typeof AppTugasRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/vendor': {
@@ -227,16 +284,22 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppKotakKeluarRoute: typeof AppKotakKeluarRoute
+  AppPengaturanRoute: typeof AppPengaturanRoute
   AppPenggunaRoute: typeof AppPenggunaRoute
   AppResiRoute: typeof AppResiRoute
   AppTruckingRoute: typeof AppTruckingRoute
+  AppTugasRoute: typeof AppTugasRoute
   AppVendorRoute: typeof AppVendorRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppKotakKeluarRoute: AppKotakKeluarRoute,
+  AppPengaturanRoute: AppPengaturanRoute,
   AppPenggunaRoute: AppPenggunaRoute,
   AppResiRoute: AppResiRoute,
   AppTruckingRoute: AppTruckingRoute,
+  AppTugasRoute: AppTugasRoute,
   AppVendorRoute: AppVendorRoute,
 }
 

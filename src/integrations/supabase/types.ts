@@ -156,6 +156,34 @@ export type Database = {
         }
         Relationships: []
       }
+      message_templates: {
+        Row: {
+          isi: string
+          kode: string
+          placeholder: string[]
+          updated_at: string
+          updated_by: string | null
+          wajib: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          isi: string
+          kode: string
+          placeholder?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          wajib?: string[]
+        }
+        Update: {
+          isi?: string
+          kode?: string
+          placeholder?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          wajib?: string[]
+        }
+        Relationships: []
+      }
       messages_outbox: {
         Row: {
           created_at: string
@@ -163,12 +191,15 @@ export type Database = {
           id: string
           idempotency_key: string
           isi: string
+          kejadian: string | null
+          next_attempt_at: string | null
           penerima: string
           saluran: Database["public"]["Enums"]["message_channel"]
           sent_at: string | null
           shipment_id: string | null
           status: Database["public"]["Enums"]["message_status"]
           templat: string
+          upaya: number
         }
         ComputedFields: never
         Insert: {
@@ -177,12 +208,15 @@ export type Database = {
           id?: string
           idempotency_key: string
           isi: string
+          kejadian?: string | null
+          next_attempt_at?: string | null
           penerima: string
           saluran: Database["public"]["Enums"]["message_channel"]
           sent_at?: string | null
           shipment_id?: string | null
           status?: Database["public"]["Enums"]["message_status"]
           templat: string
+          upaya?: number
         }
         Update: {
           created_at?: string
@@ -190,12 +224,15 @@ export type Database = {
           id?: string
           idempotency_key?: string
           isi?: string
+          kejadian?: string | null
+          next_attempt_at?: string | null
           penerima?: string
           saluran?: Database["public"]["Enums"]["message_channel"]
           sent_at?: string | null
           shipment_id?: string | null
           status?: Database["public"]["Enums"]["message_status"]
           templat?: string
+          upaya?: number
         }
         Relationships: [
           {
@@ -252,6 +289,22 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      penjadwal_kecuali_uji: {
+        Row: {
+          awalan: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          awalan: string
+          created_at?: string
+        }
+        Update: {
+          awalan?: string
+          created_at?: string
+        }
+        Relationships: []
       }
       pod_files: {
         Row: {
@@ -843,6 +896,7 @@ export type Database = {
         Row: {
           aktif: boolean
           created_at: string
+          hp_koordinator: string | null
           id: string
           nama: string
         }
@@ -850,12 +904,14 @@ export type Database = {
         Insert: {
           aktif?: boolean
           created_at?: string
+          hp_koordinator?: string | null
           id?: string
           nama: string
         }
         Update: {
           aktif?: boolean
           created_at?: string
+          hp_koordinator?: string | null
           id?: string
           nama?: string
         }
@@ -931,6 +987,10 @@ export type Database = {
         Args: { _alasan: string; _bukti_path: string; _pod_id: string }
         Returns: string
       }
+      atur_hp_koordinator_vendor: {
+        Args: { _hp: string; _vendor_id: string }
+        Returns: string
+      }
       cabut_tautan_sopir: { Args: { _shipment_id: string }; Returns: undefined }
       create_shipment: { Args: { _row: Json }; Returns: string }
       create_vendor: { Args: { _nama: string }; Returns: string }
@@ -938,6 +998,7 @@ export type Database = {
         Args: { _driver_id: string; _shipment_id: string }
         Returns: undefined
       }
+      hapus_hari_libur: { Args: { _tanggal: string }; Returns: undefined }
       hit_rate_limit: {
         Args: { _detik: number; _kunci: string; _maks: number }
         Returns: boolean
@@ -946,9 +1007,69 @@ export type Database = {
         Args: { _dry_run?: boolean; _rows: Json }
         Returns: Json
       }
+      isi_templat_pesan: {
+        Args: { _kode: string; _simulasi?: boolean; _vars: Json }
+        Returns: string
+      }
       mark_arrived: {
         Args: { _arrival_at?: string; _shipment_id: string }
         Returns: string
+      }
+      mode_pesan_efektif: { Args: Record<PropertyKey, never>; Returns: string }
+      pengirim_ambil: {
+        Args: { _batas?: number }
+        Returns: {
+          id: string
+          idempotency_key: string
+          is_sample: boolean
+          isi: string
+          mode: string
+          penerima: string
+          saluran: Database["public"]["Enums"]["message_channel"]
+          shipment_id: string
+          templat: string
+          upaya: number
+        }[]
+      }
+      pengirim_cadangan_sms: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      pengirim_tandai: {
+        Args: {
+          _error?: string
+          _id: string
+          _ok: boolean
+          _ulang_detik?: number
+        }
+        Returns: undefined
+      }
+      penjadwal_antre_tautan: {
+        Args: { _driver_id: string; _shipment_id: string; _tautan: string }
+        Returns: Json
+      }
+      penjadwal_jadwal: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          active: boolean
+          command: string
+          jobname: string
+          rahasia_ada: boolean
+          schedule: string
+        }[]
+      }
+      penjadwal_terbitkan_tautan: {
+        Args: { _driver_id: string; _shipment_id: string }
+        Returns: Json
+      }
+      penjadwal_tick: {
+        Args: {
+          _hanya?: string[]
+          _langsung_sejak?: string
+          _mode?: string
+          _now?: string
+        }
+        Returns: Json
       }
       pod_staf_izin: {
         Args: { _aksi: string; _kiriman?: string; _shipment_id: string }
@@ -957,6 +1078,10 @@ export type Database = {
       putuskan_pengecualian_cap: {
         Args: { _catatan: string; _exception_id: string; _setuju: boolean }
         Returns: undefined
+      }
+      saluran_pesan: {
+        Args: { _is_sample: boolean }
+        Returns: Database["public"]["Enums"]["message_channel"]
       }
       set_user_role: {
         Args: {
@@ -1012,6 +1137,10 @@ export type Database = {
         }
         Returns: Json
       }
+      tambah_hari_libur: {
+        Args: { _keterangan?: string; _tanggal: string }
+        Returns: undefined
+      }
       tandai_asli_diterima: {
         Args: {
           _cocok_dengan_foto: boolean
@@ -1039,6 +1168,14 @@ export type Database = {
           _pod_id: string
         }
         Returns: string
+      }
+      ubah_pengaturan: {
+        Args: { _key: string; _value: Json }
+        Returns: undefined
+      }
+      ubah_templat_pesan: {
+        Args: { _isi: string; _kode: string }
+        Returns: undefined
       }
     }
     Enums: {

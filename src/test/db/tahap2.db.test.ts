@@ -137,6 +137,11 @@ async function buatResi(
 }
 
 beforeAll(async () => {
+  // Putaran cron sungguhan (penjadwal tiap 5 menit) tidak menyentuh resi uji ini selama uji berjalan.
+  const kecuali = await service
+    .from("penjadwal_kecuali_uji")
+    .insert({ awalan: `RS-CONTOH-UJI-T2-${STAMP}-` });
+  if (kecuali.error) throw kecuali.error;
   [admin, csA, csB, vendor] = await Promise.all([
     login("admin.contoh@example.com"),
     login("cs.a.contoh@example.com"),
@@ -164,6 +169,7 @@ afterAll(async () => {
       if (paths.length) await service.storage.from("pod-photos").remove(paths);
     }
   }
+  await service.from("penjadwal_kecuali_uji").delete().eq("awalan", `RS-CONTOH-UJI-T2-${STAMP}-`);
 });
 
 describe("Selesai bila: tautan kedaluwarsa atau dicabut ditolak", () => {

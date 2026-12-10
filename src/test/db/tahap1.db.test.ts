@@ -49,10 +49,14 @@ async function sampleResi(c: Client): Promise<string[]> {
     .eq("is_sample", true)
     .order("no_resi");
   if (error) throw error;
-  return data.map((r) => r.no_resi).filter((r) => /^RS-CONTOH-\d{3}$/.test(r));
+  // Hanya set seed RS-CONTOH-001..008: resi contoh lain (dibuat manual di DB bersama) tidak dihitung.
+  return data.map((r) => r.no_resi).filter((r) => /^RS-CONTOH-00[1-8]$/.test(r));
 }
 
 beforeAll(async () => {
+  // Putaran cron sungguhan (penjadwal tiap 5 menit) tidak menyentuh resi uji ini selama uji berjalan.
+  const kecuali = await service.from("penjadwal_kecuali_uji").insert({ awalan: TEST_RESI });
+  if (kecuali.error) throw kecuali.error;
   for (const [key, email] of Object.entries(EMAILS)) {
     users[key as keyof typeof EMAILS] = await signIn(email);
   }
@@ -61,6 +65,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await service.from("shipments").delete().like("no_resi", "RS-CONTOH-UJI-%");
   await service.from("drivers").delete().eq("hp", "+628000000099");
+  await service.from("penjadwal_kecuali_uji").delete().eq("awalan", TEST_RESI);
 });
 
 describe("Selesai bila: cs A tidak bisa membaca resi cs B", () => {
