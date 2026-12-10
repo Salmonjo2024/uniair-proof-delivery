@@ -12,7 +12,10 @@ const KOLOM = [
 
 const total = (a: AntreanCs) => a.menunggu_verifikasi + a.ditolak + a.belum_diunggah;
 
-/** Antrean terbuka per CS untuk resi dalam periode. Tabel di layar lebar, kartu di HP. */
+/**
+ * Antrean terbuka per CS saat ini (tidak terikat periode, tetap mengikuti saringan CS dan vendor).
+ * Tabel di layar lebar, kartu di HP.
+ */
 export function AntreanPerCs({ rows, tersembunyi }: { rows: AntreanCs[]; tersembunyi: boolean }) {
   const tabel = useMediaQuery("(min-width: 768px)");
 
@@ -20,10 +23,12 @@ export function AntreanPerCs({ rows, tersembunyi }: { rows: AntreanCs[]; tersemb
     <section aria-labelledby="judul-antrean-cs" className="space-y-3">
       <div>
         <h2 id="judul-antrean-cs" className="text-base font-semibold">
-          Antrean terbuka per CS
+          Antrean saat ini (tidak terikat periode)
         </h2>
         <p className="text-sm text-muted-foreground">
-          Resi dalam periode yang foto POD-nya belum diterima.
+          Semua resi terbuka per CS sekarang, termasuk yang tiba sebelum periode: menunggu
+          verifikasi, ditolak menunggu unggah ulang, dan belum diunggah (sudah tiba atau punya
+          tautan aktif).
           {tersembunyi && " Nama CS tidak ditampilkan untuk koordinator vendor."}
         </p>
       </div>

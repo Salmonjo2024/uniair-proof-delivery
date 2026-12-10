@@ -131,3 +131,13 @@ export function unduhCsv(namaFile: string, text: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/**
+ * Menetralkan sel TEKS yang bisa dijalankan sebagai rumus oleh Excel/Sheets (awalan `=`, `+`, `-`,
+ * `@`, tab, atau CR) dengan menambah tanda kutip tunggal di depan. Hanya untuk teks bebas; jangan
+ * dipakai pada sel angka (angka negatif harus tetap angka).
+ */
+export function netralkanRumus(v: string | null | undefined): string {
+  const s = v ?? "";
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}

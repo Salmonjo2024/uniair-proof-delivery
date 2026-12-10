@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { csvBlob, parseCsv } from "./csv";
+import { csvBlob, netralkanRumus, parseCsv } from "./csv";
 import {
   BELUM_ADA_DATA,
   bolehLihatLaporan,
@@ -59,6 +59,7 @@ const laporan = (over: Partial<Laporan> = {}): Laporan => ({
       jam_arrival_unggah: 2,
       jam_unggah_diterima: 3,
       diterima_24j: true,
+      unggah_sebelum_arrival: false,
       jumlah_tolak: 0,
       original_status: "DITERIMA_KANTOR",
       batas_asli: "2025-03-06T16:59:59+00:00",
@@ -78,6 +79,7 @@ const laporan = (over: Partial<Laporan> = {}): Laporan => ({
       jam_arrival_unggah: null,
       jam_unggah_diterima: null,
       diterima_24j: false,
+      unggah_sebelum_arrival: false,
       jumlah_tolak: 0,
       original_status: "BELUM_DITERIMA",
       batas_asli: "2025-03-10T16:59:59+00:00",
@@ -240,8 +242,8 @@ describe("CSV laporan", () => {
     expect(cari("Pengecualian cap diajukan")?.[1]).toBe("3");
     expect(cari("Pengecualian cap ditolak")?.[1]).toBe("1");
 
-    expect(cari("antrean_cs")).toEqual([
-      "antrean_cs",
+    expect(cari("antrean_cs_saat_ini")).toEqual([
+      "antrean_cs_saat_ini",
       "menunggu_verifikasi",
       "ditolak_menunggu_unggah_ulang",
       "belum_diunggah",
@@ -322,5 +324,64 @@ describe("CSV laporan", () => {
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(blob.type).toBe("text/csv;charset=utf-8");
     expect(namaFileCsv(laporan())).toBe("laporan-pod-2025-03-03-sd-2025-03-07.csv");
+  });
+
+  it("unggah sebelum arrival ditandai tidak dinilai pada kolom 24 jam", () => {
+    const l = laporan();
+    l.baris = [
+      {
+        ...l.baris[0]!,
+        unggah_sebelum_arrival: true,
+        diterima_24j: null,
+        jam_arrival_unggah: null,
+      },
+    ];
+    const rows = parseCsv(csvLaporan(l), ",").map((r) => r.cells);
+    const h = rows.findIndex((r) => r[0] === "no_resi");
+    const kolom = KOLOM_CSV_RESI.indexOf("diterima_dalam_24_jam");
+    expect(rows[h + 1]![kolom]).toBe("tidak dinilai (unggah sebelum arrival)");
+  });
+});
+
+describe("netralkan rumus CSV", () => {
+  it("setiap karakter pemicu rumus diberi awalan kutip tunggal", () => {
+    for (const awal of ["=", "+", "-", "@", "\t", "\r"]) {
+      expect(netralkanRumus(`${awal}HYPERLINK("http://x")`)).toBe(`'${awal}HYPERLINK("http://x")`);
+    }
+    expect(netralkanRumus("PT Biasa")).toBe("PT Biasa");
+    expect(netralkanRumus("A-1 =x")).toBe("A-1 =x");
+    expect(netralkanRumus(null)).toBe("");
+  });
+
+  it("sel teks laporan dinetralkan, sel angka negatif tidak disentuh", () => {
+    const l = laporan({
+      antrean_per_cs: [
+        { cs_id: "c1", cs_nama: "@cs", menunggu_verifikasi: 1, ditolak: 0, belum_diunggah: 0 },
+      ],
+    });
+    l.baris = [
+      {
+        ...l.baris[0]!,
+        no_resi: "-RS1",
+        customer: '=HYPERLINK("http://jahat","klik")',
+        cs_nama: "+CS",
+        vendor_nama: "@Vendor",
+        jam_arrival_unggah: -2.5,
+        jam_unggah_diterima: -1,
+      },
+    ];
+    const rows = parseCsv(csvLaporan(l, { cs: "=cs", vendor: "-v" }), ",").map((r) => r.cells);
+    const h = rows.findIndex((r) => r[0] === "no_resi");
+    const r = rows[h + 1]!;
+    const k = (c: (typeof KOLOM_CSV_RESI)[number]) => r[KOLOM_CSV_RESI.indexOf(c)];
+    expect(k("no_resi")).toBe("'-RS1");
+    expect(k("customer")).toBe(`'=HYPERLINK("http://jahat","klik")`);
+    expect(k("cs")).toBe("'+CS");
+    expect(k("vendor")).toBe("'@Vendor");
+    expect(k("jam_arrival_ke_unggah")).toBe("-2.5");
+    expect(k("jam_unggah_ke_diterima")).toBe("-1");
+    expect(rows.find((x) => x[0] === "Saringan CS")?.[1]).toBe("'=cs");
+    expect(rows.find((x) => x[0] === "Saringan vendor")?.[1]).toBe("'-v");
+    expect(rows.find((x) => x[0] === "'@cs")).toEqual(["'@cs", "1", "0", "0"]);
   });
 });

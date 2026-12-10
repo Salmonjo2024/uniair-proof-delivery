@@ -2,7 +2,7 @@
 // memformat (persen beserta pembagi, rata-rata jam) dan menyusun CSV.
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { toCsv } from "@/lib/csv";
+import { netralkanRumus, toCsv } from "@/lib/csv";
 import { hasAnyRole, type Me } from "@/lib/session";
 import {
   ORIGINAL_STATUS_LABEL,
@@ -37,8 +37,13 @@ export type BarisLaporan = {
   pod_diterima_at: string | null;
   jam_arrival_unggah: number | null;
   jam_unggah_diterima: number | null;
-  /** null = belum dinilai (masih dalam 24 jam sejak arrival dan belum diterima). */
+  /**
+   * null = belum dinilai (masih dalam 24 jam sejak arrival dan belum diterima) atau tidak dinilai
+   * (unggah_sebelum_arrival).
+   */
   diterima_24j: boolean | null;
+  /** POD versi pertama diunggah sebelum arrival: tidak masuk rata-rata arrival->unggah dan rasio 24 jam. */
+  unggah_sebelum_arrival: boolean;
   jumlah_tolak: number;
   original_status: OriginalStatus;
   batas_asli: string;
@@ -187,6 +192,8 @@ export function waktuCsv(iso: string | null | undefined): string {
 }
 
 const yaTidak = (v: boolean | null) => (v === null ? "belum dinilai" : v ? "ya" : "tidak");
+const dalam24j = (b: BarisLaporan) =>
+  b.unggah_sebelum_arrival ? "tidak dinilai (unggah sebelum arrival)" : yaTidak(b.diterima_24j);
 const persenCsv = (r: Rasio) => {
   const p = persen(r);
   return p === null ? BELUM_ADA_DATA : `${p}%`;
@@ -212,8 +219,9 @@ export const KOLOM_CSV_RESI = [
 ] as const;
 
 /**
- * Isi CSV laporan (pemisah koma; BOM ditambah saat diunduh): blok metrik, blok antrean per CS,
- * lalu satu baris per resi dalam periode. Blok dipisah satu baris kosong.
+ * Isi CSV laporan (pemisah koma; BOM ditambah saat diunduh): blok metrik, blok antrean per CS
+ * saat ini (tidak terikat periode), lalu satu baris per resi dalam periode. Blok dipisah satu baris
+ * kosong. Sel teks bebas dinetralkan dengan netralkanRumus (cegah injeksi rumus Excel).
  */
 export function csvLaporan(
   l: Laporan,
@@ -222,8 +230,8 @@ export function csvLaporan(
   type Sel = string | number | null | undefined;
   const metrik: Sel[][] = [
     ["Periode arrival (WIB)", `${l.periode.dari} s.d. ${l.periode.sampai}`],
-    ["Saringan CS", label.cs],
-    ["Saringan vendor", label.vendor],
+    ["Saringan CS", netralkanRumus(label.cs)],
+    ["Saringan vendor", netralkanRumus(label.vendor)],
     ["Jumlah resi", l.jumlah_resi],
     [
       "POD diterima dalam 24 jam sejak arrival",
@@ -262,23 +270,24 @@ export function csvLaporan(
     ],
   ];
   const antrean: Sel[][] = l.antrean_per_cs.map((a) => [
-    namaCs(a, l.cs_tersembunyi),
+    netralkanRumus(namaCs(a, l.cs_tersembunyi)),
     a.menunggu_verifikasi,
     a.ditolak,
     a.belum_diunggah,
   ]);
   const resi: Sel[][] = l.baris.map((b) => [
-    b.no_resi,
-    b.customer,
-    b.cs_nama ?? "",
-    b.vendor_nama ?? "",
+    // Teks bebas dinetralkan dari rumus Excel; sel angka (jam, jumlah) tidak disentuh.
+    netralkanRumus(b.no_resi),
+    netralkanRumus(b.customer),
+    netralkanRumus(b.cs_nama),
+    netralkanRumus(b.vendor_nama),
     waktuCsv(b.arrival_at),
     PHOTO_STATUS_LABEL[b.photo_status] ?? b.photo_status,
     waktuCsv(b.unggah_pertama_at),
     waktuCsv(b.pod_diterima_at),
     b.jam_arrival_unggah,
     b.jam_unggah_diterima,
-    yaTidak(b.diterima_24j),
+    dalam24j(b),
     b.jumlah_tolak,
     ORIGINAL_STATUS_LABEL[b.original_status] ?? b.original_status,
     waktuCsv(b.batas_asli),
@@ -288,7 +297,12 @@ export function csvLaporan(
   return [
     toCsv(["metrik", "nilai", "pembilang", "pembagi", "jumlah_data"], metrik),
     toCsv(
-      ["antrean_cs", "menunggu_verifikasi", "ditolak_menunggu_unggah_ulang", "belum_diunggah"],
+      [
+        "antrean_cs_saat_ini",
+        "menunggu_verifikasi",
+        "ditolak_menunggu_unggah_ulang",
+        "belum_diunggah",
+      ],
       antrean,
     ),
     toCsv([...KOLOM_CSV_RESI], resi),
