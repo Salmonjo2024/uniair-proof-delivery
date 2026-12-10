@@ -149,6 +149,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Outbox dihapus sebelum resi (shipment_id menjadi null saat resi dihapus).
+  for (const id of Object.values(ids)) {
+    await service.from("messages_outbox").delete().eq("shipment_id", id);
+  }
+  // Resi dihapus dulu (pods/pod_files ikut terhapus): foto yang masih tercatat dilindungi trigger
+  // storage pod_photos_lindungi_tercatat dan tidak bisa dihapus.
+  await service.from("shipments").delete().like("no_resi", `RS-CONTOH-UJI-T2-${STAMP}-%`);
   for (const id of Object.values(ids)) {
     const { data: files } = await service.storage.from("pod-photos").list(id);
     for (const folder of files ?? []) {
@@ -156,9 +163,7 @@ afterAll(async () => {
       const paths = (inner ?? []).map((f) => `${id}/${folder.name}/${f.name}`);
       if (paths.length) await service.storage.from("pod-photos").remove(paths);
     }
-    await service.from("messages_outbox").delete().eq("shipment_id", id);
   }
-  await service.from("shipments").delete().like("no_resi", `RS-CONTOH-UJI-T2-${STAMP}-%`);
 });
 
 describe("Selesai bila: tautan kedaluwarsa atau dicabut ditolak", () => {

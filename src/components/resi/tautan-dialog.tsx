@@ -14,21 +14,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { errorMessage, formatWib } from "@/lib/session";
+import { bacaGalat } from "@/lib/aksi-pod";
+import { invalidasiPod } from "@/lib/trucking";
 import { cn } from "@/lib/utils";
-import type { ShipmentRow } from "@/lib/shipments";
 
-async function pesanGagal(error: unknown): Promise<string> {
-  if (
-    error &&
-    typeof error === "object" &&
-    "context" in error &&
-    error.context instanceof Response
-  ) {
-    const body = (await error.context.json().catch(() => null)) as { error?: string } | null;
-    if (body?.error) return body.error;
-  }
-  return errorMessage(error);
-}
+/** Resi yang dibutuhkan dialog: baris Data Resi (`ShipmentRow`) maupun baris antrean Trucking & POD. */
+export type TautanTarget = {
+  id: string;
+  no_resi: string;
+  is_sample: boolean;
+  driver: { nama: string } | null;
+};
 
 /** Tautan unggah POD untuk sopir: terbitkan, salin, terbitkan ulang, cabut. */
 export function TautanDialog({
@@ -36,7 +32,7 @@ export function TautanDialog({
   isAdmin,
   triggerClassName,
 }: {
-  shipment: ShipmentRow;
+  shipment: TautanTarget;
   isAdmin: boolean;
   triggerClassName?: string;
 }) {
@@ -73,7 +69,7 @@ export function TautanDialog({
     });
     setBusy(null);
     if (error) {
-      toast.error(await pesanGagal(error));
+      toast.error((await bacaGalat(error)).message);
       return;
     }
     setUrl((data as { url: string }).url);
@@ -91,7 +87,7 @@ export function TautanDialog({
     }
     setUrl(null);
     toast.success("Tautan dicabut. Sopir tidak bisa lagi membuka tautan ini.");
-    await queryClient.invalidateQueries({ queryKey: ["shipments"] });
+    await invalidasiPod(queryClient, shipment.id);
   }
 
   async function salin() {
