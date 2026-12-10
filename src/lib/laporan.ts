@@ -62,7 +62,14 @@ export type Laporan = {
   jam_arrival_unggah: RataJam;
   jam_unggah_diterima: RataJam;
   penolakan: { jumlah: number; per_alasan: Record<RejectReason, number> };
-  pengecualian_cap: { diajukan: number; menunggu: number; disetujui: number; ditolak: number };
+  /** ditolak: diputuskan supervisor; ditutup_sistem: ditutup otomatis karena POD-nya ditolak. */
+  pengecualian_cap: {
+    diajukan: number;
+    menunggu: number;
+    disetujui: number;
+    ditolak: number;
+    ditutup_sistem: number;
+  };
   asli_3_hari_kerja: Rasio;
   antrean_per_cs: AntreanCs[];
   baris: BarisLaporan[];
@@ -261,7 +268,8 @@ export function csvLaporan(
     ["Pengecualian cap diajukan", l.pengecualian_cap.diajukan],
     ["Pengecualian cap menunggu keputusan", l.pengecualian_cap.menunggu],
     ["Pengecualian cap disetujui", l.pengecualian_cap.disetujui],
-    ["Pengecualian cap ditolak", l.pengecualian_cap.ditolak],
+    ["Pengecualian cap ditolak supervisor", l.pengecualian_cap.ditolak],
+    ["Pengecualian cap ditutup otomatis (POD ditolak)", l.pengecualian_cap.ditutup_sistem],
     [
       "Kertas asli diterima dalam 3 hari kerja",
       persenCsv(l.asli_3_hari_kerja),

@@ -226,6 +226,7 @@ function datar(l: Laporan): Record<string, number> {
     exc_menunggu: l.pengecualian_cap.menunggu,
     exc_disetujui: l.pengecualian_cap.disetujui,
     exc_ditolak: l.pengecualian_cap.ditolak,
+    exc_ditutup_sistem: l.pengecualian_cap.ditutup_sistem,
     asli_pembilang: l.asli_3_hari_kerja.pembilang,
     asli_pembagi: l.asli_3_hari_kerja.pembagi,
   };
@@ -495,7 +496,9 @@ describe("laporan_pod: selisih dari garis dasar untuk skenario yang diketahui", 
         exc_diajukan: 4,
         exc_menunggu: 1,
         exc_disetujui: 1,
-        exc_ditolak: 2,
+        // A3 ditolak supervisor; B1 ditutup sistem saat POD-nya ditolak (tanpa pemutus).
+        exc_ditolak: 1,
+        exc_ditutup_sistem: 1,
         // Semua batas sudah lewat. Tepat: A1, A2, B3. Terlambat: A3. Belum: A4, B1, B2, U1.
         asli_pembilang: 3,
         asli_pembagi: 8,
@@ -592,7 +595,7 @@ describe("laporan_pod: selisih dari garis dasar untuk skenario yang diketahui", 
         tolak: 1,
         tolak_tanpa_cap: 1,
         exc_diajukan: 1,
-        exc_ditolak: 1,
+        exc_ditutup_sistem: 1,
         asli_pembagi: 1,
       }),
     );
@@ -700,7 +703,7 @@ describe("laporan_pod: isolasi cs dan vendor", () => {
         tolak_tanpa_cap: 1,
         tolak_resi_salah: 1,
         exc_diajukan: 1,
-        exc_ditolak: 1,
+        exc_ditutup_sistem: 1,
         asli_pembilang: 1,
         asli_pembagi: 4,
       }),
@@ -732,6 +735,7 @@ describe("laporan_pod: isolasi cs dan vendor", () => {
           menunggu: 0,
           disetujui: 0,
           ditolak: 0,
+          ditutup_sistem: 0,
         });
         expect(l.antrean_per_cs).toEqual([]);
       } else {

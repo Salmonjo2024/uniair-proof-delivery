@@ -196,7 +196,11 @@ function Metrik({ data }: { data: Laporan }) {
           baris={[
             { label: "Menunggu keputusan supervisor", nilai: data.pengecualian_cap.menunggu },
             { label: "Disetujui", nilai: data.pengecualian_cap.disetujui },
-            { label: "Ditolak", nilai: data.pengecualian_cap.ditolak },
+            { label: "Ditolak supervisor", nilai: data.pengecualian_cap.ditolak },
+            {
+              label: "Ditutup otomatis (POD ditolak)",
+              nilai: data.pengecualian_cap.ditutup_sistem,
+            },
           ]}
           total={{ label: "Total diajukan", nilai: data.pengecualian_cap.diajukan }}
         />

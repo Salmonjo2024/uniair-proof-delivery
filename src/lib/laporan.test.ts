@@ -39,7 +39,7 @@ const laporan = (over: Partial<Laporan> = {}): Laporan => ({
       lainnya: 0,
     },
   },
-  pengecualian_cap: { diajukan: 3, menunggu: 1, disetujui: 1, ditolak: 1 },
+  pengecualian_cap: { diajukan: 4, menunggu: 1, disetujui: 1, ditolak: 1, ditutup_sistem: 1 },
   asli_3_hari_kerja: { pembilang: 0, pembagi: 0 },
   antrean_per_cs: [
     { cs_id: "c1", cs_nama: "CS A", menunggu_verifikasi: 1, ditolak: 0, belum_diunggah: 2 },
@@ -239,8 +239,9 @@ describe("CSV laporan", () => {
     ]);
     expect(cari("Penolakan: Foto buram")?.[1]).toBe("1");
     expect(cari("Penolakan: Lainnya")?.[1]).toBe("0");
-    expect(cari("Pengecualian cap diajukan")?.[1]).toBe("3");
-    expect(cari("Pengecualian cap ditolak")?.[1]).toBe("1");
+    expect(cari("Pengecualian cap diajukan")?.[1]).toBe("4");
+    expect(cari("Pengecualian cap ditolak supervisor")?.[1]).toBe("1");
+    expect(cari("Pengecualian cap ditutup otomatis (POD ditolak)")?.[1]).toBe("1");
 
     expect(cari("antrean_cs_saat_ini")).toEqual([
       "antrean_cs_saat_ini",
